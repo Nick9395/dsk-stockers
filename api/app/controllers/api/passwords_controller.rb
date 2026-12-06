@@ -1,6 +1,8 @@
 class Api::PasswordsController < ApplicationController
   SENT_MESSAGE = "メールを送信しました。届いたリンクからパスワードを再設定してください。"
 
+  before_action -> { throttle_requests(:password) }, only: :create
+
   def create
     email = params[:email].to_s.strip
     if email.blank?
@@ -20,7 +22,7 @@ class Api::PasswordsController < ApplicationController
     )
 
     if user.errors.empty?
-      sign_in(:user, user)
+      sign_in_without_timeout(user)
       render json: user_payload(user)
     else
       render_errors(password_reset_errors(user))

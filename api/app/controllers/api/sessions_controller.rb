@@ -1,4 +1,6 @@
 class Api::SessionsController < ApplicationController
+  before_action -> { throttle_requests(:login) }, only: :create
+
   def show
     if current_user && current_user.deleted_at.nil?
       render json: user_payload(current_user)
@@ -44,7 +46,7 @@ class Api::SessionsController < ApplicationController
 
     authenticated = user&.valid_for_authentication? { user.valid_password?(password) }
     if authenticated
-      sign_in(:user, user)
+      sign_in_without_timeout(user)
       render json: user_payload(user)
     elsif user&.access_locked?
       render_errors(["ログインの失敗が続いたため、アカウントをロックしました"], status: :unauthorized)

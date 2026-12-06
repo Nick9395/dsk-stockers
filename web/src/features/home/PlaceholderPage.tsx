@@ -13,7 +13,7 @@ export function PlaceholderPage({ title }: PlaceholderPageProps) {
         <p className="top-page__copy">準備中</p>
       </main>
       <footer className="top-page__footer">
-        <Link to="/">トップへ戻る</Link>
+        <Link to="/">トップへもどる</Link>
       </footer>
     </div>
   )

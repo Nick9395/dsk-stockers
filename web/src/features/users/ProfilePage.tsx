@@ -4,7 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate } from "react-router"
 import { ApiError, api, type CurrentUser } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
+import { usePageHeader } from "../shell/pageHeader"
+import { DepartmentStaffSection } from "./DepartmentStaffSection"
 import "../auth/auth.css"
+import "../shell/shell.css"
 
 export function ProfilePage() {
   const queryClient = useQueryClient()
@@ -20,6 +23,7 @@ export function ProfilePage() {
   const [errors, setErrors] = useState<string[]>([])
   const [notice, setNotice] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  usePageHeader("アカウント設定")
 
   if (me.isPending) {
     return (
@@ -85,7 +89,6 @@ export function ProfilePage() {
   return (
     <div className="auth-page">
       <div className="auth-page__panel">
-        <h1 className="auth-page__title text-heading">表示名とパスワード</h1>
         <p className="auth-page__email">{user.login_id || user.email}</p>
         <ErrorList errors={errors} />
         {notice ? <p role="status">{notice}</p> : null}
@@ -134,8 +137,13 @@ export function ProfilePage() {
             パスワードを変更
           </button>
         </form>
+        <DepartmentStaffSection
+          user={user}
+          onError={setErrors}
+          onNotice={setNotice}
+        />
         <p className="auth-page__links">
-          <Link to="/home">ホームへ戻る</Link>
+          <Link to="/home">ダッシュボードへもどる</Link>
         </p>
       </div>
     </div>

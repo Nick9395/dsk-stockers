@@ -5,6 +5,7 @@ import { Link, Navigate } from "react-router"
 import QRCode from "qrcode"
 import { ApiError, api, type Account, type CurrentUser } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
+import { usePageHeader } from "../shell/pageHeader"
 import { roleLabel } from "./labels"
 import "../auth/auth.css"
 
@@ -36,6 +37,8 @@ export function AccountsPage() {
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [copied, setCopied] = useState(false)
+  const count = accounts.data ? `${accounts.data.active_count} / ${accounts.data.limit} 件` : null
+  usePageHeader("ユーザー管理", count)
 
   if (me.isPending) {
     return (
@@ -89,16 +92,12 @@ export function AccountsPage() {
   return (
     <div className="auth-page">
       <div className="auth-page__panel auth-page__panel--wide">
-        <h1 className="auth-page__title text-heading">アカウント管理</h1>
         {accounts.isPending ? (
           <p className="auth-page__lead">読み込み中</p>
         ) : accounts.isError || !accounts.data ? (
           <p className="auth-page__lead">アカウント一覧を読み込めませんでした。</p>
         ) : (
           <>
-            <p className="auth-page__meta">
-              {accounts.data.active_count} / {accounts.data.limit} 件
-            </p>
             <section className="account-login-link">
               <h2 className="auth-form__heading">倉庫の端末用ログイン</h2>
               <p className="auth-page__lead">このアドレスでは、会社コードの入力が省略されます。</p>
@@ -169,7 +168,7 @@ export function AccountsPage() {
           </>
         )}
         <p className="auth-page__links">
-          <Link to="/home">ホームへ戻る</Link>
+          <Link to="/home">ダッシュボードへもどる</Link>
         </p>
       </div>
     </div>

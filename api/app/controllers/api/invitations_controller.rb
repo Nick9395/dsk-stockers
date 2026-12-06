@@ -1,4 +1,6 @@
 class Api::InvitationsController < ApplicationController
+  before_action -> { throttle_requests(:invitation) }, only: :update
+
   def show
     invited = invited_user
     if invited
@@ -43,7 +45,7 @@ class Api::InvitationsController < ApplicationController
     end
 
     accepted.reload
-    sign_in(:user, accepted)
+    sign_in_without_timeout(accepted)
     render json: user_payload(accepted)
   end
 

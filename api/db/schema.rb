@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_15_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -19,6 +19,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_15_000000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["code"], name: "index_companies_on_code", unique: true
+  end
+
+  create_table "departments", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.string "name", null: false
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id", "name"], name: "index_departments_on_active_name", unique: true, where: "(deleted_at IS NULL)"
+    t.index ["company_id"], name: "index_departments_on_company_id"
   end
 
   create_table "devise_invitations", force: :cascade do |t|
@@ -44,6 +54,38 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_15_000000) do
     t.index ["invited_by_type", "invited_by_id"], name: "index_devise_invitations_on_invited_by"
   end
 
+  create_table "items", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.string "name", null: false
+    t.string "kind", null: false
+    t.string "unit", null: false
+    t.integer "unit_price"
+    t.decimal "reorder_point", precision: 12, scale: 3
+    t.string "category"
+    t.string "management_number"
+    t.string "barcode"
+    t.text "note"
+    t.string "photo_url"
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "tax_rate_name_id", null: false
+    t.index ["company_id", "barcode"], name: "index_items_on_active_barcode", unique: true, where: "((deleted_at IS NULL) AND (barcode IS NOT NULL))"
+    t.index ["company_id", "name"], name: "index_items_on_active_name", unique: true, where: "(deleted_at IS NULL)"
+    t.index ["company_id"], name: "index_items_on_company_id"
+    t.index ["tax_rate_name_id"], name: "index_items_on_tax_rate_name_id"
+  end
+
+  create_table "membership_departments", force: :cascade do |t|
+    t.bigint "membership_id", null: false
+    t.bigint "department_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["department_id"], name: "index_membership_departments_on_department_id"
+    t.index ["membership_id", "department_id"], name: "index_membership_departments_on_pair", unique: true
+    t.index ["membership_id"], name: "index_membership_departments_on_membership_id"
+  end
+
   create_table "memberships", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "company_id", null: false
@@ -52,6 +94,111 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_15_000000) do
     t.datetime "updated_at", null: false
     t.index ["company_id"], name: "index_memberships_on_company_id"
     t.index ["user_id"], name: "index_memberships_on_user_id", unique: true
+  end
+
+  create_table "movement_deletions", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.bigint "deleted_by_id", null: false
+    t.string "kind", null: false
+    t.string "item_name", null: false
+    t.decimal "quantity", precision: 12, scale: 3, null: false
+    t.datetime "deleted_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id"], name: "index_movement_deletions_on_company_id"
+    t.index ["deleted_by_id"], name: "index_movement_deletions_on_deleted_by_id"
+  end
+
+  create_table "movements", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.string "batch_id", null: false
+    t.string "kind", null: false
+    t.date "occurred_on", null: false
+    t.bigint "item_id", null: false
+    t.bigint "storage_location_id", null: false
+    t.bigint "department_id"
+    t.bigint "purpose_id"
+    t.bigint "staff_member_id"
+    t.bigint "recorded_by_id", null: false
+    t.decimal "quantity", precision: 12, scale: 3, null: false
+    t.integer "unit_price", null: false
+    t.string "tax_category", null: false
+    t.integer "tax_rate", null: false
+    t.integer "tax_excluded_amount", null: false
+    t.integer "tax_amount", null: false
+    t.integer "tax_included_amount", null: false
+    t.string "supplier_name"
+    t.string "trouble_reason"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id", "kind", "occurred_on"], name: "index_movements_on_company_id_and_kind_and_occurred_on"
+    t.index ["company_id"], name: "index_movements_on_company_id"
+    t.index ["department_id"], name: "index_movements_on_department_id"
+    t.index ["item_id", "storage_location_id"], name: "index_movements_on_item_id_and_storage_location_id"
+    t.index ["item_id"], name: "index_movements_on_item_id"
+    t.index ["purpose_id"], name: "index_movements_on_purpose_id"
+    t.index ["recorded_by_id"], name: "index_movements_on_recorded_by_id"
+    t.index ["staff_member_id"], name: "index_movements_on_staff_member_id"
+    t.index ["storage_location_id"], name: "index_movements_on_storage_location_id"
+  end
+
+  create_table "purposes", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.string "name", null: false
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id", "name"], name: "index_purposes_on_active_name", unique: true, where: "(deleted_at IS NULL)"
+    t.index ["company_id"], name: "index_purposes_on_company_id"
+  end
+
+  create_table "staff_member_departments", force: :cascade do |t|
+    t.bigint "staff_member_id", null: false
+    t.bigint "department_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["department_id"], name: "index_staff_member_departments_on_department_id"
+    t.index ["staff_member_id", "department_id"], name: "index_staff_member_departments_on_pair", unique: true
+    t.index ["staff_member_id"], name: "index_staff_member_departments_on_staff_member_id"
+  end
+
+  create_table "staff_members", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.string "name", null: false
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id", "name"], name: "index_staff_members_on_active_name", unique: true, where: "(deleted_at IS NULL)"
+    t.index ["company_id"], name: "index_staff_members_on_company_id"
+  end
+
+  create_table "storage_locations", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.string "name", null: false
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id", "name"], name: "index_storage_locations_on_active_name", unique: true, where: "(deleted_at IS NULL)"
+    t.index ["company_id"], name: "index_storage_locations_on_company_id"
+  end
+
+  create_table "tax_rate_names", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id", "name"], name: "index_tax_rate_names_on_company_id_and_name", unique: true
+    t.index ["company_id"], name: "index_tax_rate_names_on_company_id"
+  end
+
+  create_table "tax_rates", force: :cascade do |t|
+    t.integer "rate", null: false
+    t.date "effective_on", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "tax_rate_name_id", null: false
+    t.index ["tax_rate_name_id", "effective_on"], name: "index_tax_rates_on_tax_rate_name_id_and_effective_on", unique: true
+    t.index ["tax_rate_name_id"], name: "index_tax_rates_on_tax_rate_name_id"
   end
 
   create_table "users", force: :cascade do |t|
@@ -73,6 +220,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_15_000000) do
     t.index ["unlock_token"], name: "index_users_on_unlock_token", unique: true
   end
 
+  add_foreign_key "departments", "companies"
+  add_foreign_key "items", "companies"
+  add_foreign_key "items", "tax_rate_names"
+  add_foreign_key "membership_departments", "departments"
+  add_foreign_key "membership_departments", "memberships"
   add_foreign_key "memberships", "companies"
   add_foreign_key "memberships", "users"
+  add_foreign_key "movement_deletions", "companies"
+  add_foreign_key "movement_deletions", "users", column: "deleted_by_id"
+  add_foreign_key "movements", "companies"
+  add_foreign_key "movements", "departments"
+  add_foreign_key "movements", "items"
+  add_foreign_key "movements", "purposes"
+  add_foreign_key "movements", "staff_members"
+  add_foreign_key "movements", "storage_locations"
+  add_foreign_key "movements", "users", column: "recorded_by_id"
+  add_foreign_key "purposes", "companies"
+  add_foreign_key "staff_member_departments", "departments"
+  add_foreign_key "staff_member_departments", "staff_members"
+  add_foreign_key "staff_members", "companies"
+  add_foreign_key "storage_locations", "companies"
+  add_foreign_key "tax_rate_names", "companies"
+  add_foreign_key "tax_rates", "tax_rate_names"
 end

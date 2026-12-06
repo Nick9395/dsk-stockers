@@ -2,10 +2,12 @@ import type { FormEvent } from "react"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate, useNavigate, useParams } from "react-router"
-import { ApiError, api, type Account, type CurrentUser } from "../../lib/api"
+import { ApiError, api, type Account, type CurrentUser, type NamedRecord } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
+import { usePageHeader } from "../shell/pageHeader"
 import { roleLabel } from "./labels"
 import "../auth/auth.css"
+import "../shell/shell.css"
 
 export function AccountEditPage() {
   const { accountId } = useParams()
@@ -22,13 +24,21 @@ export function AccountEditPage() {
     enabled: me.data?.user.role === "admin" && accountId !== undefined,
     retry: false,
   })
+  const departments = useQuery({
+    queryKey: ["departments"],
+    queryFn: () => api<{ departments: NamedRecord[] }>("/departments"),
+    enabled: me.data?.user.role === "admin",
+    retry: false,
+  })
   const [displayName, setDisplayName] = useState<string | null>(null)
+  const [departmentIds, setDepartmentIds] = useState<number[] | null>(null)
   const [password, setPassword] = useState("")
   const [passwordConfirmation, setPasswordConfirmation] = useState("")
   const [issuedPassword, setIssuedPassword] = useState("")
   const [errors, setErrors] = useState<string[]>([])
   const [notice, setNotice] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  usePageHeader(account.data ? roleLabel[account.data.account.role] : "")
 
   if (me.isPending) {
     return (
@@ -60,6 +70,7 @@ export function AccountEditPage() {
 
   const current = account.data.account
   const shownName = displayName ?? current.display_name ?? ""
+  const selectedDepartments = departmentIds ?? current.department_ids
   const isAdmin = current.role === "admin"
 
   async function saveName(event: FormEvent) {
@@ -104,6 +115,34 @@ export function AccountEditPage() {
     }
   }
 
+  async function saveDepartments(event: FormEvent) {
+    event.preventDefault()
+    setSubmitting(true)
+    setErrors([])
+    setNotice("")
+    setIssuedPassword("")
+    try {
+      const data = await api<{ account: Account }>(`/accounts/${current.id}`, {
+        method: "PATCH",
+        body: { department_ids: selectedDepartments },
+      })
+      queryClient.setQueryData(["account", accountId], data)
+      setDepartmentIds(null)
+      setNotice("所属部署を保存しました。")
+    } catch (error) {
+      setErrors(error instanceof ApiError ? error.errors : ["所属部署を保存できませんでした。もう一度お試しください。"])
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  function toggleDepartment(id: number) {
+    const next = selectedDepartments.includes(id)
+      ? selectedDepartments.filter((currentId) => currentId !== id)
+      : [...selectedDepartments, id]
+    setDepartmentIds(next)
+  }
+
   async function remove() {
     if (!window.confirm("このアカウントを削除します。ログインできなくなります。")) return
     setErrors([])
@@ -119,7 +158,6 @@ export function AccountEditPage() {
   return (
     <div className="auth-page">
       <div className="auth-page__panel">
-        <h1 className="auth-page__title text-heading">{roleLabel[current.role]}</h1>
         <p className="auth-page__email">{current.login_id || current.email}</p>
         <ErrorList errors={errors} />
         {notice ? <p role="status">{notice}</p> : null}
@@ -133,7 +171,7 @@ export function AccountEditPage() {
           </button>
         </form>
         {isAdmin ? (
-          <p className="auth-page__lead">管理者のパスワードは、ログイン中の本人が変更します。</p>
+          <p className="auth-page__lead">契約者のパスワードは、ログイン中の本人が変更します。</p>
         ) : (
           <form className="auth-form" onSubmit={savePassword}>
             <h2 className="auth-form__heading">パスワードを上書き</h2>
@@ -172,8 +210,30 @@ export function AccountEditPage() {
             このアカウントを削除
           </button>
         )}
+        <form className="auth-form" onSubmit={(event) => void saveDepartments(event)}>
+          <h2 className="auth-form__heading">所属部署</h2>
+          {departments.isPending ? <p className="auth-page__lead">読み込み中</p> : null}
+          {departments.data && departments.data.departments.length === 0 ? (
+            <p className="auth-page__lead">部署はまだありません。登録から部署を作ってください。</p>
+          ) : null}
+          <div className="choice-list">
+            {departments.data?.departments.map((department) => (
+              <label key={department.id}>
+                <input
+                  type="checkbox"
+                  checked={selectedDepartments.includes(department.id)}
+                  onChange={() => toggleDepartment(department.id)}
+                />
+                {department.name}
+              </label>
+            ))}
+          </div>
+          <button className="auth-form__submit" type="submit" disabled={submitting || !departments.data}>
+            所属部署を保存
+          </button>
+        </form>
         <p className="auth-page__links">
-          <Link to="/accounts">一覧へ戻る</Link>
+          <Link to="/accounts">一覧へもどる</Link>
         </p>
       </div>
     </div>

@@ -12,8 +12,21 @@ class ApplicationController < ActionController::API
 
   private
 
+  # 前回の操作から30分を超えたクッキーが残っていても、ログインし直せるようにする。
+  # タイムアウト判定を通すと、Devise がサインインを拒否し、クッキーも消えない。
+  def sign_in_without_timeout(user)
+    request.env["devise.skip_timeout"] = true
+    sign_in(:user, user)
+  end
+
   def render_errors(messages, status: :unprocessable_entity)
     render json: { errors: Array(messages) }, status: status
+  end
+
+  def throttle_requests(action)
+    return unless RequestThrottle.exceeded?(action, ip: ClientIp.from(request))
+
+    render_errors([RequestThrottle::MESSAGE], status: :too_many_requests)
   end
 
   def user_payload(user)
@@ -23,7 +36,8 @@ class ApplicationController < ActionController::API
         login_id: user.login_id,
         display_name: user.display_name,
         role: user.membership&.role,
-        company_code: user.company&.code
+        company_code: user.company&.code,
+        department_ids: user.membership&.department_ids || []
       }
     }
   end
@@ -34,7 +48,8 @@ class ApplicationController < ActionController::API
       role: user.membership.role,
       email: user.email,
       login_id: user.login_id,
-      display_name: user.display_name
+      display_name: user.display_name,
+      department_ids: user.membership.department_ids
     }
   end
 
@@ -50,6 +65,14 @@ class ApplicationController < ActionController::API
     return if performed?
     return if current_user.membership&.role == "admin"
 
-    render_errors(["この操作は管理者だけが実行できます"], status: :forbidden)
+    render_errors(["この操作は契約者だけが実行できます"], status: :forbidden)
+  end
+
+  def require_master_editor
+    require_active_user
+    return if performed?
+    return if %w[admin editor].include?(current_user.membership&.role)
+
+    render_errors(["この操作は契約者と担当者だけが実行できます"], status: :forbidden)
   end
 end

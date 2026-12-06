@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import { ApiError, api, type CurrentUser } from "../../lib/api"
+import { pathAfterSignIn } from "../masters/draft"
 import { ErrorList } from "./LoginPage"
 import "./auth.css"
 
@@ -30,7 +31,7 @@ export function ResetPasswordPage() {
         },
       })
       queryClient.setQueryData(["me"], data)
-      navigate("/home")
+      navigate(pathAfterSignIn(data.user))
     } catch (error) {
       setErrors(error instanceof ApiError ? error.errors : ["パスワードを再設定できませんでした。もう一度お試しください。"])
     } finally {

@@ -18,6 +18,10 @@
   width: min(100%, 640px);
 }
 
+.auth-page__panel--form {
+  width: min(100%, 720px);
+}
+
 .auth-page__title {
   margin: 0;
   font-size: 1.75rem;
@@ -55,7 +59,8 @@
 }
 
 .auth-form input,
-.auth-form select {
+.auth-form select,
+.auth-form textarea {
   min-height: 48px;
   padding: 0 12px;
   border: 1px solid #111;
@@ -66,10 +71,47 @@
   background: #fff;
 }
 
+.auth-form textarea {
+  min-height: 120px;
+  padding: 12px;
+  resize: vertical;
+}
+
 .auth-form input:focus-visible,
-.auth-form select:focus-visible {
+.auth-form select:focus-visible,
+.auth-form textarea:focus-visible {
   outline: 2px solid #111;
   outline-offset: 2px;
+}
+
+.master-table {
+  display: none;
+}
+
+@media (min-width: 800px) {
+  .master-cards {
+    display: none;
+  }
+
+  .master-table {
+    display: table;
+    width: 100%;
+    margin-top: 28px;
+    border-collapse: collapse;
+  }
+
+  .master-table th,
+  .master-table td {
+    padding: 12px 8px;
+    border-bottom: 1px solid #cfcfcf;
+    text-align: left;
+    font-weight: 400;
+  }
+
+  .master-table a {
+    color: #111;
+    text-decoration: none;
+  }
 }
 
 .auth-form__secondary {
@@ -96,6 +138,10 @@
 .auth-form__secondary:focus-visible {
   outline: 2px solid #111;
   outline-offset: 3px;
+}
+
+.auth-page__panel > .auth-form__secondary {
+  margin-top: 16px;
 }
 
 a.auth-form__submit {
