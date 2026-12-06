@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* アプリ名と、各ページの大項目に使う青。ログインなどの見出しには付けない。 */
+/* 画面は黒、白、グレーだけを使う。 */
 @theme {
-  --color-heading: #002850;
+  --color-heading: #111;
 }

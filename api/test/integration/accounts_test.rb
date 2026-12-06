@@ -1,7 +1,7 @@
 require "test_helper"
 
 class AccountsTest < ActionDispatch::IntegrationTest
-  test "管理者が担当者を発行し、会社コードとアカウントIDでログインできる" do
+  test "契約者が担当者を発行し、会社コードとアカウントIDでログインできる" do
     accept_owner("owner@example.com", "warehouse1")
 
     post "/api/accounts", params: {
@@ -82,6 +82,7 @@ class AccountsTest < ActionDispatch::IntegrationTest
 
     post "/api/accounts", params: staff_params("ward0002"), as: :json
     assert_response :forbidden
+    assert_includes response.parsed_body["errors"], "この操作は契約者だけが実行できます"
 
     patch "/api/profile", params: { display_name: "南病棟" }, as: :json
     assert_response :success
@@ -110,7 +111,7 @@ class AccountsTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "管理者はパスワードを上書きでき、管理者自身は削除できない" do
+  test "契約者はパスワードを上書きでき、契約者自身は削除できない" do
     accept_owner("owner@example.com", "warehouse1")
     issue_recorder("ward0001")
     staff = User.find_by(login_id: "ward0001")
@@ -130,6 +131,7 @@ class AccountsTest < ActionDispatch::IntegrationTest
     owner = User.find_by(email: "owner@example.com")
     delete "/api/accounts/#{owner.id}"
     assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "契約者のアカウントは削除できません"
     assert_nil owner.reload.deleted_at
   end
 

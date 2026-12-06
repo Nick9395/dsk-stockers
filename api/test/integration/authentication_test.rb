@@ -67,6 +67,42 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "30分を超えたセッションが残っていても、再ログインできる" do
+    _user, token = invite("return@example.com")
+    accept(token, "return001")
+
+    travel 31.minutes do
+      get "/api/me", as: :json
+      assert_response :unauthorized
+
+      post "/api/session", params: { email: "return@example.com", password: "password12" }, as: :json
+      assert_response :success
+      assert_equal "return@example.com", response.parsed_body.dig("user", "email")
+
+      get "/api/me", as: :json
+      assert_response :success
+    end
+  end
+
+  test "30分を超えたセッションが残っていても、パスワードを再設定できる" do
+    _user, token = invite("resetidle@example.com")
+    accept(token, "resetidle")
+    ActionMailer::Base.deliveries.clear
+    post "/api/password", params: { email: "resetidle@example.com" }, as: :json
+    assert_response :success
+    reset_token = token_from_last_mail("reset_password_token")
+
+    travel 31.minutes do
+      put "/api/password", params: {
+        reset_password_token: reset_token,
+        password: "newpassword12",
+        password_confirmation: "newpassword12"
+      }, as: :json
+      assert_response :success
+      assert_equal "resetidle@example.com", response.parsed_body.dig("user", "email")
+    end
+  end
+
   test "期限の切れた招待では登録できない" do
     _user, token = invite("late@example.com")
 

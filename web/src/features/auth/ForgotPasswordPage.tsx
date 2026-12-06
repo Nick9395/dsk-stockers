@@ -52,7 +52,7 @@ export function ForgotPasswordPage() {
           </button>
         </form>
         <p className="auth-page__links">
-          <Link to="/login">ログインへ戻る</Link>
+          <Link to="/login">ログインへもどる</Link>
         </p>
       </div>
     </div>

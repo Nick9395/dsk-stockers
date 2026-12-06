@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate, useNavigate, useParams } from "react-router"
 import { ApiError, api, type CurrentUser } from "../../lib/api"
+import { pathAfterSignIn } from "../masters/draft"
 import "./auth.css"
 
 const companyCodePattern = /^[a-z0-9]{8,20}$/
@@ -38,7 +39,7 @@ export function LoginPage() {
     try {
       const data = await api<CurrentUser>("/session", { method: "POST", body })
       queryClient.setQueryData(["me"], data)
-      navigate("/home")
+      navigate(pathAfterSignIn(data.user))
     } catch (error) {
       setErrors(error instanceof ApiError ? error.errors : ["ログインできませんでした。もう一度お試しください。"])
     } finally {
@@ -157,7 +158,7 @@ export function LoginPage() {
           </>
         )}
         <p className="auth-page__links">
-          <Link to="/">トップへ戻る</Link>
+          <Link to="/">トップへもどる</Link>
         </p>
       </div>
     </div>

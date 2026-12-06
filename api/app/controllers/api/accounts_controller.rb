@@ -31,13 +31,20 @@ class Api::AccountsController < ApplicationController
     return unless user
 
     messages = apply_changes(user)
+    departments = department_change
+    messages.concat(departments[:errors])
     if messages.any?
       render_errors(messages)
-    elsif user.save
-      render json: { account: account_json(user) }
-    else
-      render_errors(user.errors.map(&:full_message))
+      return
     end
+
+    User.transaction do
+      user.save!
+      replace_departments(user, departments[:ids]) if departments[:present]
+    end
+    render json: { account: account_json(user.reload) }
+  rescue ActiveRecord::RecordInvalid
+    render_errors(user.errors.map(&:full_message))
   end
 
   def destroy
@@ -45,7 +52,7 @@ class Api::AccountsController < ApplicationController
     return unless user
 
     if user.membership.role == "admin"
-      return render_errors(["管理者のアカウントは削除できません"])
+      return render_errors(["契約者のアカウントは削除できません"])
     end
 
     user.update!(deleted_at: Time.current)
@@ -55,7 +62,7 @@ class Api::AccountsController < ApplicationController
   private
 
   def find_active_account
-    user = current_user.company.active_users.includes(:membership).find_by(id: params[:id])
+    user = current_user.company.active_users.includes(membership: :departments).find_by(id: params[:id])
     unless user
       render_errors(["アカウントが見つかりません"], status: :not_found)
       return nil
@@ -69,7 +76,7 @@ class Api::AccountsController < ApplicationController
 
     if params.key?(:password) || params.key?(:password_confirmation)
       if user.membership.role == "admin"
-        messages << "管理者のパスワードは、ログイン中の本人が変更します"
+        messages << "契約者のパスワードは、ログイン中の本人が変更します"
       else
         messages.concat(User.password_issue_messages(params[:password], params[:password_confirmation]))
         if messages.empty?
@@ -81,8 +88,29 @@ class Api::AccountsController < ApplicationController
     messages
   end
 
+  def department_change
+    return { present: false, ids: [], errors: [] } unless params.key?(:department_ids)
+
+    ids = Array(params[:department_ids]).map(&:to_i).uniq.reject(&:zero?)
+    found = current_user.company.departments.active.where(id: ids).pluck(:id)
+    if found.size != ids.size
+      return { present: true, ids: [], errors: ["所属部署に、使えない部署が含まれています"] }
+    end
+
+    { present: true, ids: found, errors: [] }
+  end
+
+  def replace_departments(user, ids)
+    membership = user.membership
+    membership.membership_departments.where.not(department_id: ids).delete_all
+    membership.membership_departments.reset
+    (ids - membership.department_ids).each do |department_id|
+      membership.membership_departments.create!(department_id: department_id)
+    end
+  end
+
   def accounts_payload
-    accounts = current_user.company.active_users.includes(:membership).sort_by do |user|
+    accounts = current_user.company.active_users.includes(membership: :departments).sort_by do |user|
       [user.membership.role == "admin" ? 0 : 1, user.login_id.to_s, user.email.to_s]
     end
     {

@@ -1,6 +1,16 @@
 class Company < ApplicationRecord
   has_many :memberships, dependent: :restrict_with_exception
   has_many :users, through: :memberships
+  has_many :items, dependent: :restrict_with_exception
+  has_many :storage_locations, dependent: :restrict_with_exception
+  has_many :departments, dependent: :restrict_with_exception
+  has_many :purposes, dependent: :restrict_with_exception
+  has_many :staff_members, dependent: :restrict_with_exception
+  has_many :movements, dependent: :restrict_with_exception
+  has_many :movement_deletions, dependent: :destroy
+  has_many :tax_rate_names, dependent: :destroy
+
+  after_create :install_default_tax_rates
 
   ACCOUNT_LIMIT = 100
 
@@ -17,6 +27,10 @@ class Company < ApplicationRecord
   validate :code_must_be_available
 
   private
+
+  def install_default_tax_rates
+    TaxRateDefaults.install_for(self)
+  end
 
   def code_must_be_available
     if code.blank?
