@@ -2,8 +2,9 @@ import type { FormEvent } from "react"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate, useNavigate, useParams } from "react-router"
-import { ApiError, api, type Account, type CurrentUser, type NamedRecord } from "../../lib/api"
+import { api, type Account, type CurrentUser, type NamedRecord } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
+import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { roleLabel } from "./labels"
 import "../auth/auth.css"
@@ -36,8 +37,8 @@ export function AccountEditPage() {
   const [passwordConfirmation, setPasswordConfirmation] = useState("")
   const [issuedPassword, setIssuedPassword] = useState("")
   const [errors, setErrors] = useState<string[]>([])
-  const [notice, setNotice] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const { show, dismiss } = useFlash()
   usePageHeader(account.data ? roleLabel[account.data.account.role] : "")
 
   if (me.isPending) {
@@ -77,7 +78,7 @@ export function AccountEditPage() {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
-    setNotice("")
+    dismiss()
     try {
       const data = await api<{ account: Account }>(`/accounts/${current.id}`, {
         method: "PATCH",
@@ -85,10 +86,10 @@ export function AccountEditPage() {
       })
       queryClient.setQueryData(["account", accountId], data)
       setDisplayName(null)
-      setNotice("表示名を保存しました。")
       await queryClient.invalidateQueries({ queryKey: ["accounts"] })
+      show("表示名を保存しました。", "create")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["表示名を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "表示名を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -98,7 +99,7 @@ export function AccountEditPage() {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
-    setNotice("")
+    dismiss()
     setIssuedPassword("")
     try {
       await api(`/accounts/${current.id}`, {
@@ -109,7 +110,7 @@ export function AccountEditPage() {
       setPassword("")
       setPasswordConfirmation("")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["パスワードを変更できませんでした。もう一度お試しください。"])
+      reportActionError(error, "パスワードを変更できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -119,7 +120,7 @@ export function AccountEditPage() {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
-    setNotice("")
+    dismiss()
     setIssuedPassword("")
     try {
       const data = await api<{ account: Account }>(`/accounts/${current.id}`, {
@@ -128,9 +129,9 @@ export function AccountEditPage() {
       })
       queryClient.setQueryData(["account", accountId], data)
       setDepartmentIds(null)
-      setNotice("所属部署を保存しました。")
+      show("所属部署を保存しました。", "create")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["所属部署を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "所属部署を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -146,12 +147,14 @@ export function AccountEditPage() {
   async function remove() {
     if (!window.confirm("このアカウントを削除します。ログインできなくなります。")) return
     setErrors([])
+    dismiss()
     try {
       await api(`/accounts/${current.id}`, { method: "DELETE" })
       await queryClient.invalidateQueries({ queryKey: ["accounts"] })
+      show("削除しました", "delete")
       navigate("/accounts")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["アカウントを削除できませんでした。もう一度お試しください。"])
+      reportActionError(error, "アカウントを削除できませんでした。もう一度お試しください。", setErrors, show, true)
     }
   }
 
@@ -160,7 +163,6 @@ export function AccountEditPage() {
       <div className="auth-page__panel">
         <p className="auth-page__email">{current.login_id || current.email}</p>
         <ErrorList errors={errors} />
-        {notice ? <p role="status">{notice}</p> : null}
         <form className="auth-form" onSubmit={saveName}>
           <label>
             表示名（任意）

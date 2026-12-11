@@ -17,18 +17,17 @@ class MovementEntry
 
   def create
     kind = @params[:kind].to_s
-    @errors << "記録の種類が正しくありません" unless Movement::KINDS.include?(kind)
+    @errors << "記録の種類が正しくありません" unless Movement::STOCK_KINDS.include?(kind)
     @occurred_on = parse_date(@params[:occurred_on])
     lines = Array(@params[:lines])
     @errors << "行を入力してください" if lines.empty?
     return failure if @errors.any?
 
     supplier_name = TextNormalizer.strip_text(@params[:supplier_name])
-    trouble_reason = @params[:trouble_reason].to_s.strip.presence
-    validate_header(kind, supplier_name, trouble_reason)
+    validate_header(kind, supplier_name)
     prepare_fixed_department(kind)
     staff = find_staff
-    built = lines.each_with_index.map { |line, index| build_line(line, index + 1, kind) }
+    built = lines.map { |line| build_line(line, kind) }
     return failure if @errors.any?
 
     validate_staff_departments(kind, staff, built)
@@ -68,7 +67,7 @@ class MovementEntry
           tax_amount: amounts[:tax_amount],
           tax_included_amount: amounts[:tax_included_amount],
           supplier_name: kind == "inbound" ? supplier_name : nil,
-          trouble_reason: kind == "inbound" ? trouble_reason : nil
+          trouble_reason: nil
         )
       end
     end
@@ -97,16 +96,16 @@ class MovementEntry
     nil
   end
 
-  def validate_header(kind, supplier_name, trouble_reason)
+  def validate_header(kind, supplier_name)
     if supplier_name.present? && supplier_name.length > 100
       @errors << "仕入先は100文字以内で入力してください"
     end
-    if trouble_reason.present? && Movement::TROUBLE_REASONS.exclude?(trouble_reason)
-      @errors << "納品トラブルの種類を選択してください"
+    if @params[:trouble_reason].present?
+      @errors << "納品トラブルはトラブル記録に書いてください"
     end
     return if kind == "inbound"
 
-    @errors << "仕入先と納品トラブルは入庫だけに記録します" if supplier_name.present? || trouble_reason.present?
+    @errors << "仕入先は入庫とトラブル記録だけに記録します" if supplier_name.present?
   end
 
   def prepare_fixed_department(kind)
@@ -132,15 +131,15 @@ class MovementEntry
     staff
   end
 
-  def build_line(line, number, kind)
+  def build_line(line, kind)
     item = @company.items.active.find_by(id: line[:item_id])
     location = @company.storage_locations.active.find_by(id: line[:storage_location_id])
-    @errors << "#{number}行目の物品を選択してください" if item.nil?
-    @errors << "#{number}行目の保管場所を選択してください" if location.nil?
-    quantity = parse_quantity(line[:quantity], number)
-    excluded_price = parse_price(line[:unit_price], item, number) if item && kind != "warehouse_return"
-    department = find_department(line[:department_id], number, kind)
-    purpose = find_purpose(line[:purpose_id], number, kind)
+    @errors << "物品を選択してください" if item.nil?
+    @errors << "保管場所を選択してください" if location.nil?
+    quantity = parse_quantity(line[:quantity])
+    excluded_price = parse_price(line[:unit_price], item) if item && kind != "warehouse_return"
+    department = find_department(line[:department_id], kind)
+    purpose = find_purpose(line[:purpose_id], kind)
     {
       item: item,
       location: location,
@@ -154,28 +153,28 @@ class MovementEntry
     }
   end
 
-  def parse_quantity(raw, number)
+  def parse_quantity(raw)
     text = raw.to_s.strip
     value = BigDecimal(text) if text.match?(/\A\d+(\.\d{1,3})?\z/)
     if value.nil? || value <= 0 || value > BigDecimal("9999999.999")
-      @errors << "#{number}行目の数量は0より大きく、小数第3位までの数で入力してください"
+      @errors << "数量は0より大きく、小数第3位までの数で入力してください"
       return nil
     end
     value
   end
 
-  def parse_price(raw, item, number)
+  def parse_price(raw, item)
     text = raw.nil? ? "" : raw.to_s.strip
     return item.unit_price || 0 if text.empty?
     return text.to_i if text.match?(/\A\d+\z/) && text.to_i <= Item::PRICE_MAX
 
-    @errors << "#{number}行目の税抜単価は0以上#{Item::PRICE_MAX}以下の整数で入力してください"
+    @errors << "税抜単価は0以上#{Item::PRICE_MAX}以下の整数で入力してください"
     nil
   end
 
-  def find_department(raw, number, kind)
+  def find_department(raw, kind)
     if kind == "inbound"
-      @errors << "#{number}行目の部署は出庫だけに記録します" if raw.present?
+      @errors << "部署は出庫だけに記録します" if raw.present?
       return nil
     end
     unless admin?
@@ -185,33 +184,33 @@ class MovementEntry
     end
 
     if raw.blank?
-      @errors << "#{number}行目の部署を選択してください"
+      @errors << "部署を選択してください"
       return nil
     end
 
     department = @company.departments.active.find_by(id: raw)
     if department.nil?
-      @errors << "#{number}行目の部署が見つかりません"
+      @errors << "部署が見つかりません"
       return nil
     end
     allowed = @user.membership.department_ids
     if allowed.any? && allowed.exclude?(department.id)
-      @errors << "#{number}行目の部署は選べません"
+      @errors << "部署は選べません"
       return nil
     end
     department
   end
 
-  def find_purpose(raw, number, kind)
+  def find_purpose(raw, kind)
     return nil if raw.blank?
 
     if kind != "outbound"
-      @errors << "#{number}行目の用途は出庫だけに記録します"
+      @errors << "用途は出庫だけに記録します"
       return nil
     end
 
     purpose = @company.purposes.active.find_by(id: raw)
-    @errors << "#{number}行目の用途が見つかりません" if purpose.nil?
+    @errors << "用途が見つかりません" if purpose.nil?
     purpose
   end
 

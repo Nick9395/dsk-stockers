@@ -2,8 +2,9 @@ import type { FormEvent } from "react"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams } from "react-router"
-import { ApiError, api, type NamedRecord } from "../../lib/api"
+import { api, type NamedRecord } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
+import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { MasterFrame } from "./MasterFrame"
 import type { NameMaster } from "./nameMasters"
@@ -31,6 +32,7 @@ function NameForm({ master }: { master: NameMaster }) {
   const [name, setName] = useState<string | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const { show, dismiss } = useFlash()
   const shownName = name ?? (isNew ? "" : (existing.data?.[master.record].name ?? ""))
 
   if (!isNew && existing.isPending) {
@@ -58,6 +60,7 @@ function NameForm({ master }: { master: NameMaster }) {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       if (isNew) {
         await api(master.apiPath, { method: "POST", body: { name: shownName } })
@@ -65,9 +68,10 @@ function NameForm({ master }: { master: NameMaster }) {
         await api(`${master.apiPath}/${recordId}`, { method: "PATCH", body: { name: shownName } })
       }
       await queryClient.invalidateQueries({ queryKey: [master.collection] })
+      show("保存しました", "create")
       navigate(master.path)
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -76,12 +80,14 @@ function NameForm({ master }: { master: NameMaster }) {
   async function remove() {
     if (!window.confirm("この名前を削除します。過去の記録には残ります。")) return
     setErrors([])
+    dismiss()
     try {
       await api(`${master.apiPath}/${recordId}`, { method: "DELETE" })
       await queryClient.invalidateQueries({ queryKey: [master.collection] })
+      show("削除しました", "delete")
       navigate(master.path)
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["削除できませんでした。もう一度お試しください。"])
+      reportActionError(error, "削除できませんでした。もう一度お試しください。", setErrors, show, true)
     }
   }
 

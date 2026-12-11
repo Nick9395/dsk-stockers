@@ -2,8 +2,9 @@ import type { FormEvent } from "react"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate } from "react-router"
-import { ApiError, api, type CurrentUser } from "../../lib/api"
+import { api, type CurrentUser } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
+import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { DepartmentStaffSection } from "./DepartmentStaffSection"
 import "../auth/auth.css"
@@ -21,8 +22,8 @@ export function ProfilePage() {
   const [password, setPassword] = useState("")
   const [passwordConfirmation, setPasswordConfirmation] = useState("")
   const [errors, setErrors] = useState<string[]>([])
-  const [notice, setNotice] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const { show, dismiss } = useFlash()
   usePageHeader("アカウント設定")
 
   if (me.isPending) {
@@ -44,7 +45,7 @@ export function ProfilePage() {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
-    setNotice("")
+    dismiss()
     try {
       const data = await api<CurrentUser>("/profile", {
         method: "PATCH",
@@ -52,9 +53,9 @@ export function ProfilePage() {
       })
       queryClient.setQueryData(["me"], data)
       setDisplayName(null)
-      setNotice("表示名を保存しました。")
+      show("表示名を保存しました。", "create")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["表示名を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "表示名を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -64,7 +65,7 @@ export function ProfilePage() {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
-    setNotice("")
+    dismiss()
     try {
       const data = await api<CurrentUser>("/profile", {
         method: "PATCH",
@@ -78,9 +79,9 @@ export function ProfilePage() {
       setCurrentPassword("")
       setPassword("")
       setPasswordConfirmation("")
-      setNotice("パスワードを変更しました。")
+      show("パスワードを変更しました。", "create")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["パスワードを変更できませんでした。もう一度お試しください。"])
+      reportActionError(error, "パスワードを変更できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -91,7 +92,6 @@ export function ProfilePage() {
       <div className="auth-page__panel">
         <p className="auth-page__email">{user.login_id || user.email}</p>
         <ErrorList errors={errors} />
-        {notice ? <p role="status">{notice}</p> : null}
         <form className="auth-form" onSubmit={saveName}>
           <label>
             表示名（任意）
@@ -137,11 +137,7 @@ export function ProfilePage() {
             パスワードを変更
           </button>
         </form>
-        <DepartmentStaffSection
-          user={user}
-          onError={setErrors}
-          onNotice={setNotice}
-        />
+        <DepartmentStaffSection user={user} onError={setErrors} />
         <p className="auth-page__links">
           <Link to="/home">ダッシュボードへもどる</Link>
         </p>

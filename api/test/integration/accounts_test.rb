@@ -152,6 +152,17 @@ class AccountsTest < ActionDispatch::IntegrationTest
     assert_empty ActionMailer::Base.deliveries
   end
 
+  test "アカウント一覧は契約者を先頭に、ほかは作成順で返す" do
+    accept_owner("owner@example.com", "warehouse1")
+    issue_recorder("ward0002")
+    issue_recorder("ward0001")
+
+    get "/api/accounts"
+    assert_response :success
+    labels = response.parsed_body["accounts"].map { |account| account["login_id"] || account["email"] }
+    assert_equal ["owner@example.com", "ward0002", "ward0001"], labels
+  end
+
   private
 
   def accept_owner(email, company_code)

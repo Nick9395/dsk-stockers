@@ -24,6 +24,28 @@ class CatalogsTest < ActionDispatch::IntegrationTest
     assert_equal "南 病棟", response.parsed_body.dig("department", "name")
   end
 
+  test "用途名は30文字まで保存できる" do
+    sign_in_owner
+    post "/api/purposes", params: { name: "あ" * 30 }, as: :json
+    assert_response :created
+
+    post "/api/purposes", params: { name: "あ" * 31 }, as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "用途名は30文字以内で入力してください"
+    assert_equal 1, Purpose.count
+  end
+
+  test "部署名は30文字まで保存できる" do
+    sign_in_owner
+    post "/api/departments", params: { name: "あ" * 30 }, as: :json
+    assert_response :created
+
+    post "/api/departments", params: { name: "あ" * 31 }, as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "部署名は30文字以内で入力してください"
+    assert_equal 1, Department.count
+  end
+
   private
 
   def catalogs

@@ -12,7 +12,6 @@ class MovementsTest < ActionDispatch::IntegrationTest
       kind: "inbound",
       occurred_on: Date.current.iso8601,
       supplier_name: " 山田商店 ",
-      trouble_reason: "shortage",
       lines: [
         { item_id: item, storage_location_id: location, quantity: "2", unit_price: "120" },
         { item_id: item, storage_location_id: location, quantity: "1.5", unit_price: "" }
@@ -29,7 +28,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
     assert_equal 132, first["unit_price"]
     assert_equal "標準", first["tax_category"]
     assert_equal "山田商店", first["supplier_name"]
-    assert_equal "shortage", first["trouble_reason"]
+    assert_nil first["trouble_reason"]
     second = body["movements"][1]
     assert_equal 198, second["tax_included_amount"]
     assert_equal 180, second["tax_excluded_amount"]
@@ -39,6 +38,8 @@ class MovementsTest < ActionDispatch::IntegrationTest
     assert_response :success
     history_line = response.parsed_body["entries"].find { |entry| entry["entry_type"] == "movement" && entry["quantity"] == "2" }
     assert_equal 132, history_line["unit_price"]
+    assert_equal "山田商店", history_line["supplier_name"]
+    assert_nil history_line["note"]
 
     get "/api/stock", params: { item_id: item, storage_location_id: location }
     assert_response :success
@@ -205,7 +206,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
       post "/api/movements", params: inbound_params(item, location, "1"), as: :json
     end
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "1行目の物品を選択してください"
+    assert_includes response.parsed_body["errors"], "物品を選択してください"
   end
 
   test "不正な数量と、入庫の部署と、出庫の仕入先は記録しない" do
@@ -218,11 +219,11 @@ class MovementsTest < ActionDispatch::IntegrationTest
       post "/api/movements", params: inbound_params(item, location, "0"), as: :json
     end
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "1行目の数量は0より大きく、小数第3位までの数で入力してください"
+    assert_includes response.parsed_body["errors"], "数量は0より大きく、小数第3位までの数で入力してください"
 
     post "/api/movements", params: inbound_params(item, location, "1.2345"), as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "1行目の数量は0より大きく、小数第3位までの数で入力してください"
+    assert_includes response.parsed_body["errors"], "数量は0より大きく、小数第3位までの数で入力してください"
 
     post "/api/movements", params: {
       kind: "inbound",
@@ -230,11 +231,11 @@ class MovementsTest < ActionDispatch::IntegrationTest
       lines: [{ item_id: item, storage_location_id: location, department_id: department, quantity: "1" }]
     }, as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "1行目の部署は出庫だけに記録します"
+    assert_includes response.parsed_body["errors"], "部署は出庫だけに記録します"
 
     post "/api/movements", params: outbound_params(item, location, department, "1").merge(supplier_name: "山田商店"), as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "仕入先と納品トラブルは入庫だけに記録します"
+    assert_includes response.parsed_body["errors"], "仕入先は入庫とトラブル記録だけに記録します"
   end
 
   test "行の単価を変えても物品マスタの単価は変わらない" do
@@ -365,7 +366,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
       lines: [{ item_id: item, storage_location_id: location, quantity: "1", unit_price: "12.5" }]
     }, as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "1行目の税抜単価は0以上99999999以下の整数で入力してください"
+    assert_includes response.parsed_body["errors"], "税抜単価は0以上99999999以下の整数で入力してください"
   end
 
   test "権限のない部署と、存在しない所属先は保存しない" do
@@ -472,14 +473,14 @@ class MovementsTest < ActionDispatch::IntegrationTest
     assert_response :no_content
     post "/api/movements", params: inbound_params(item, location, "1"), as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "1行目の物品を選択してください"
+    assert_includes response.parsed_body["errors"], "物品を選択してください"
     assert_equal 0, Movement.count
 
     delete "/api/storage_locations/#{location}"
     assert_response :no_content
     post "/api/movements", params: inbound_params(spare, location, "1"), as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "1行目の保管場所を選択してください"
+    assert_includes response.parsed_body["errors"], "保管場所を選択してください"
     assert_equal 0, Movement.count
   end
 
@@ -515,6 +516,236 @@ class MovementsTest < ActionDispatch::IntegrationTest
     entries = response.parsed_body["entries"]
     assert entries.none? { |entry| entry["entry_type"] == "deletion" }
     assert entries.any? { |entry| entry["id"] == kept_id && entry["entry_type"] == "movement" }
+  end
+
+  test "トラブル記録は在庫を変えず、不良品と誤納品だけ在庫を減らせる" do
+    sign_in_owner
+    department = create_name("/api/departments", "department", "南病棟")
+    location = create_name("/api/storage_locations", "storage_location", "倉庫南")
+    item = create_item("手袋", "標準", 120)
+    other = create_item("マスク", "標準", 100)
+    post "/api/movements", params: inbound_params(item, location, "10"), as: :json
+    assert_response :created
+    assert_equal "10", stock_quantity(item, location)
+
+    post "/api/movements", params: trouble_params(item, "shortage", "2"), as: :json
+    assert_response :created
+    shortage = response.parsed_body.dig("movements", 0)
+    assert_nil shortage["storage_location_name"]
+    assert_equal false, shortage["can_reduce"]
+    assert_equal "10", stock_quantity(item, location)
+
+    post "/api/movements", params: trouble_params(item, "failure", "1"), as: :json
+    assert_response :created
+    failure_id = response.parsed_body.dig("movements", 0, "id")
+    post "/api/movements", params: reduction_params(failure_id, item, location, "1"), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "個数不足と故障からは在庫を減らせません"
+    assert_equal "10", stock_quantity(item, location)
+
+    post "/api/movements", params: trouble_params(item, "defect", "3").merge(
+      supplier_name: "山田商店",
+      note: "箱が潰れていた",
+      lines: [{ item_id: item, department_id: department, quantity: "3" }]
+    ), as: :json
+    assert_response :created
+    defect = response.parsed_body.dig("movements", 0)
+    defect_id = defect["id"]
+    assert_equal 132, defect["unit_price"]
+    assert_equal "標準", defect["tax_category"]
+    assert_equal "山田商店", defect["supplier_name"]
+    assert_equal "箱が潰れていた", defect["note"]
+    assert_equal "南病棟", defect["department_name"]
+    assert_nil defect["storage_location_name"]
+    assert_equal true, defect["can_reduce"]
+    assert_equal "0", defect["reduced_quantity"]
+    assert_equal "3", defect["remaining_quantity"]
+    assert_equal "10", stock_quantity(item, location)
+
+    post "/api/movements", params: {
+      kind: "trouble",
+      occurred_on: Date.current.iso8601,
+      trouble_reason: "defect",
+      lines: [
+        { item_id: item, quantity: "1" },
+        { item_id: item, quantity: "1" }
+      ]
+    }, as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "トラブル記録は1件につき1つの物品です"
+
+    post "/api/movements", params: inbound_params(item, location, "1").merge(trouble_reason: "shortage"), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "納品トラブルはトラブル記録に書いてください"
+
+    issue("editor", "trouble01")
+    issue("recorder", "trouble02")
+    delete "/api/session"
+    post "/api/session", params: staff_login("trouble01"), as: :json
+    assert_response :success
+
+    post "/api/movements", params: reduction_params(defect_id, item, nil, "1"), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "保管場所を選択してください"
+    post "/api/movements", params: reduction_params(defect_id, item, location, "11"), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"].first, "在庫は10です"
+    post "/api/movements", params: reduction_params(defect_id, item, location, "4"), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "数量はトラブル記録の範囲にしてください"
+    post "/api/movements", params: reduction_params(defect_id, other, location, "1"), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "物品はトラブル記録と同じものにしてください"
+
+    post "/api/movements", params: reduction_params(defect_id, item, location, "2"), as: :json
+    assert_response :created
+    reduction_id = response.parsed_body.dig("movements", 0, "id")
+    assert_equal "8", stock_quantity(item, location)
+    get "/api/movements/#{defect_id}"
+    assert_response :success
+    shown = response.parsed_body["movement"]
+    assert_equal "2", shown["reduced_quantity"]
+    assert_equal "1", shown["remaining_quantity"]
+
+    get "/api/movements"
+    assert_response :success
+    body = response.parsed_body
+    assert_equal 1, body["inbound"].size
+    assert body["inbound"].none? { |row| row["kind"] == "trouble" }
+    assert_includes body["trouble"].map { |row| row["id"] }, defect_id
+    assert_includes body["trouble"].map { |row| row["id"] }, reduction_id
+
+    get "/api/movements/history"
+    assert_response :success
+    entries = response.parsed_body["entries"]
+    trouble_entry = entries.find { |entry| entry["id"] == defect_id }
+    assert_equal "2", trouble_entry["reduced_quantity"]
+    assert_equal true, trouble_entry["can_reduce"]
+    assert_nil trouble_entry["unit_price"]
+    assert_nil trouble_entry["tax_category"]
+    assert_nil trouble_entry["tax_rate"]
+    assert_nil trouble_entry["tax_excluded_amount"]
+    assert_nil trouble_entry["tax_amount"]
+    assert_nil trouble_entry["tax_included_amount"]
+    assert_equal "山田商店", trouble_entry["supplier_name"]
+    assert_equal "箱が潰れていた", trouble_entry["note"]
+    assert_nil trouble_entry["balance"]
+    reduction_entry = entries.find { |entry| entry["id"] == reduction_id }
+    assert_equal "stock_reduction", reduction_entry["kind"]
+    assert_equal "defect", reduction_entry["trouble_reason"]
+    assert_nil reduction_entry["unit_price"]
+    assert_nil reduction_entry["tax_category"]
+    assert_nil reduction_entry["tax_rate"]
+    assert_nil reduction_entry["tax_excluded_amount"]
+    assert_nil reduction_entry["tax_amount"]
+    assert_nil reduction_entry["supplier_name"]
+    assert_equal "8", reduction_entry["balance"]
+
+    delete "/api/session"
+    post "/api/session", params: staff_login("trouble02"), as: :json
+    assert_response :success
+    post "/api/movements", params: trouble_params(item, "shortage", "1"), as: :json
+    assert_response :created
+    post "/api/movements", params: reduction_params(defect_id, item, location, "1"), as: :json
+    assert_response :forbidden
+    get "/api/movements/history"
+    recorder_entry = response.parsed_body["entries"].find { |entry| entry["id"] == defect_id }
+    assert_equal false, recorder_entry["can_reduce"]
+    assert_equal "2", recorder_entry["reduced_quantity"]
+    delete "/api/movements/#{reduction_id}"
+    assert_response :forbidden
+    assert_equal "8", stock_quantity(item, location)
+
+    delete "/api/session"
+    post "/api/session", params: { email: "movement-owner@example.com", password: "password12" }, as: :json
+    assert_response :success
+    delete "/api/movements/#{defect_id}"
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "在庫を減らした記録があるため、先にその記録を削除してください"
+    assert Movement.exists?(defect_id)
+    delete "/api/movements/#{reduction_id}"
+    assert_response :no_content
+    assert_equal "10", stock_quantity(item, location)
+    delete "/api/movements/#{defect_id}"
+    assert_response :no_content
+
+    post "/api/movements", params: trouble_params(item, "wrong_delivery", "1"), as: :json
+    assert_response :created
+    wrong_id = response.parsed_body.dig("movements", 0, "id")
+    post "/api/movements", params: reduction_params(wrong_id, item, location, "1"), as: :json
+    assert_response :created
+    assert_equal "9", stock_quantity(item, location)
+  end
+
+  test "ダッシュボードは新しい10件と、その年の件数を返す" do
+    sign_in_owner
+    location = create_name("/api/storage_locations", "storage_location", "北倉庫")
+    item = create_item("単3電池", "標準", 100)
+    staff = create_name("/api/staff_members", "staff_member", "佐藤")
+    today = Date.current
+
+    post "/api/movements", params: inbound_params(item, location, "20").merge(occurred_on: "2024-06-01"), as: :json
+    assert_response :created
+    old_id = response.parsed_body.dig("movements", 0, "id")
+    post "/api/movements", params: inbound_params(item, location, "10"), as: :json
+    assert_response :created
+    post "/api/movements", params: trouble_params(item, "defect", "3"), as: :json
+    assert_response :created
+    trouble_id = response.parsed_body.dig("movements", 0, "id")
+    post "/api/movements", params: reduction_params(trouble_id, item, location, "1"), as: :json
+    assert_response :created
+    reduction_id = response.parsed_body.dig("movements", 0, "id")
+    7.times do
+      post "/api/movements", params: inbound_params(item, location, "1"), as: :json
+      assert_response :created
+    end
+    post "/api/movements", params: inbound_params(item, location, "1").merge(staff_member_id: staff), as: :json
+    assert_response :created
+    newest_id = response.parsed_body.dig("movements", 0, "id")
+
+    get "/api/movements"
+    assert_response :success
+    body = response.parsed_body
+    latest = body["latest"]
+    assert_equal 10, latest.size
+    assert_equal newest_id, latest.first["id"]
+    assert_equal "inbound", latest.first["kind"]
+    assert_equal "1", latest.first["quantity"]
+    assert_equal "37", latest.first["balance"]
+    assert_equal "佐藤", latest.first["staff_member_name"]
+    assert_not_includes latest.map { |row| row["id"] }, old_id
+    trouble = latest.find { |row| row["id"] == trouble_id }
+    assert_equal "trouble", trouble["kind"]
+    assert_equal "defect", trouble["trouble_reason"]
+    assert_nil trouble["balance"]
+    reduction = latest.find { |row| row["id"] == reduction_id }
+    assert_equal "stock_reduction", reduction["kind"]
+    assert_equal "29", reduction["balance"]
+    assert_equal today.year, body.dig("contribution", "year")
+    assert_equal (2024..today.year).to_a.reverse, body.dig("contribution", "years")
+    assert_equal 11, body.dig("contribution", "counts", today.iso8601)
+    assert_nil body.dig("contribution", "counts", "2024-06-01")
+
+    get "/api/movements", params: { year: 2024 }
+    assert_response :success
+    assert_equal 2024, response.parsed_body.dig("contribution", "year")
+    assert_equal 1, response.parsed_body.dig("contribution", "counts", "2024-06-01")
+    assert_nil response.parsed_body.dig("contribution", "counts", today.iso8601)
+
+    get "/api/movements", params: { year: "nope" }
+    assert_equal today.year, response.parsed_body.dig("contribution", "year")
+
+    delete "/api/movements/#{newest_id}"
+    assert_response :no_content
+    get "/api/movements"
+    assert_equal 10, response.parsed_body.dig("contribution", "counts", today.iso8601)
+    assert_not_includes response.parsed_body["latest"].map { |row| row["id"] }, newest_id
+
+    sign_in_owner(email: "dashboard-other@example.com", company_code: "dashboard02")
+    get "/api/movements"
+    assert_equal [], response.parsed_body["latest"]
+    assert_equal [today.year], response.parsed_body.dig("contribution", "years")
+    assert_equal({}, response.parsed_body.dig("contribution", "counts"))
   end
 
   private
@@ -572,6 +803,30 @@ class MovementsTest < ActionDispatch::IntegrationTest
     {
       kind: "inbound",
       occurred_on: Date.current.iso8601,
+      lines: [{ item_id: item, storage_location_id: location, quantity: quantity }]
+    }
+  end
+
+  def stock_quantity(item, location)
+    get "/api/stock", params: { item_id: item, storage_location_id: location }
+    assert_response :success
+    response.parsed_body["quantity"]
+  end
+
+  def trouble_params(item, reason, quantity)
+    {
+      kind: "trouble",
+      occurred_on: Date.current.iso8601,
+      trouble_reason: reason,
+      lines: [{ item_id: item, quantity: quantity }]
+    }
+  end
+
+  def reduction_params(source_id, item, location, quantity)
+    {
+      kind: "stock_reduction",
+      occurred_on: Date.current.iso8601,
+      source_movement_id: source_id,
       lines: [{ item_id: item, storage_location_id: location, quantity: quantity }]
     }
   end

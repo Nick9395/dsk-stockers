@@ -88,6 +88,36 @@ class MastersTest < ActionDispatch::IntegrationTest
     assert_equal 0, Item.count
   end
 
+  test "物品名は50文字まで、保管場所名は30文字まで保存できる" do
+    accept_owner("owner@example.com", "warehouse1")
+    post "/api/items", params: item_params("あ" * 50), as: :json
+    assert_response :created
+
+    post "/api/items", params: item_params("あ" * 51), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "物品名は50文字以内で入力してください"
+    assert_equal 1, Item.count
+
+    post "/api/storage_locations", params: { name: "い" * 30 }, as: :json
+    assert_response :created
+
+    post "/api/storage_locations", params: { name: "い" * 31 }, as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "保管場所名は30文字以内で入力してください"
+    assert_equal 1, StorageLocation.count
+  end
+
+  test "単位は12文字まで保存できる" do
+    accept_owner("owner@example.com", "warehouse1")
+    post "/api/items", params: item_params("手袋").merge(unit: "あ" * 12), as: :json
+    assert_response :created
+
+    post "/api/items", params: item_params("マスク").merge(unit: "あ" * 13), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "単位は12文字以内で入力してください"
+    assert_equal 1, Item.count
+  end
+
   private
 
   def accept_owner(email, company_code)

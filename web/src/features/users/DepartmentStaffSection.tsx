@@ -1,7 +1,8 @@
 import type { FormEvent } from "react"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ApiError, api, type CurrentUser, type NamedRecord } from "../../lib/api"
+import { api, type CurrentUser, type NamedRecord } from "../../lib/api"
+import { reportActionError, useFlash } from "../shell/flash"
 import { canMaintainMasters } from "./labels"
 
 type DepartmentStaff = {
@@ -12,11 +13,9 @@ type DepartmentStaff = {
 export function DepartmentStaffSection({
   user,
   onError,
-  onNotice,
 }: {
   user: CurrentUser["user"]
   onError: (errors: string[]) => void
-  onNotice: (notice: string) => void
 }) {
   const queryClient = useQueryClient()
   const assignment = useQuery({
@@ -26,6 +25,7 @@ export function DepartmentStaffSection({
   })
   const [choice, setChoice] = useState<Record<number, number[]> | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const { show, dismiss } = useFlash()
 
   if (assignment.isPending) return <p className="auth-page__lead">読み込み中</p>
   if (assignment.isError || !assignment.data) return <p className="auth-page__lead">所属職員を読み込めませんでした。</p>
@@ -51,7 +51,7 @@ export function DepartmentStaffSection({
     if (!assignment.data) return
     setSubmitting(true)
     onError([])
-    onNotice("")
+    dismiss()
     try {
       await api("/department_staff", {
         method: "PATCH",
@@ -64,9 +64,9 @@ export function DepartmentStaffSection({
       })
       setChoice(null)
       await queryClient.invalidateQueries({ queryKey: ["department-staff"] })
-      onNotice("所属職員を保存しました。")
+      show("所属職員を保存しました。", "create")
     } catch (error) {
-      onError(error instanceof ApiError ? error.errors : ["所属職員を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "所属職員を保存できませんでした。もう一度お試しください。", onError, show)
     } finally {
       setSubmitting(false)
     }

@@ -77,8 +77,9 @@
 }
 
 .top-page__login:hover {
-  background: #fff;
-  color: #111;
+  border-color: #333;
+  background: #333;
+  color: #fff;
 }
 
 .top-page__login:focus-visible {

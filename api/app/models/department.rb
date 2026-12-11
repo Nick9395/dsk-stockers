@@ -1,6 +1,8 @@
 class Department < ApplicationRecord
   include CompanyNamed
 
+  NAME_MAX = 30
+
   has_many :staff_member_departments, dependent: :destroy
   has_many :staff_members, through: :staff_member_departments
 
@@ -9,7 +11,7 @@ class Department < ApplicationRecord
   end
 
   def self.too_long_message
-    "部署名は#{CompanyNamed::NAME_MAX}文字以内で入力してください"
+    "部署名は#{NAME_MAX}文字以内で入力してください"
   end
 
   def self.duplicate_message

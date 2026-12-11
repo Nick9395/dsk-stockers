@@ -122,15 +122,19 @@ export type NamedRecord = {
   name: string
 }
 
-export type MovementKind = "inbound" | "outbound" | "warehouse_return"
+export type MovementKind = "inbound" | "outbound" | "warehouse_return" | "trouble" | "stock_reduction"
+
+export type TroubleReason = "shortage" | "defect" | "wrong_delivery" | "failure"
 
 export type Movement = {
   id: number
   kind: MovementKind
   occurred_on: string
+  item_id: number
   item_name: string
   unit: string
-  storage_location_name: string
+  storage_location_id: number | null
+  storage_location_name: string | null
   department_name: string | null
   purpose_name: string | null
   staff_member_name: string | null
@@ -138,7 +142,11 @@ export type Movement = {
   unit_price: number
   tax_included_amount: number
   supplier_name: string | null
-  trouble_reason: "shortage" | "damage" | "wrong_delivery" | null
+  trouble_reason: TroubleReason | null
+  note: string | null
+  reduced_quantity: string | null
+  remaining_quantity: string | null
+  can_reduce: boolean
   can_delete: boolean
 }
 
@@ -154,8 +162,18 @@ export type HistoryEntry = {
   department_name: string | null
   purpose_name: string | null
   staff_member_name: string | null
+  trouble_reason: TroubleReason | null
+  reduced_quantity: string | null
+  can_reduce: boolean
   unit_price: number | null
+  tax_category: string | null
+  tax_rate: number | null
+  tax_excluded_amount: number | null
+  tax_amount: number | null
   tax_included_amount: number | null
+  supplier_name: string | null
+  note: string | null
+  recorded_by_name: string | null
   balance: string | null
   can_delete: boolean
   deleted_by_name: string | null

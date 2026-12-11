@@ -2,7 +2,7 @@ import type { FormEvent } from "react"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams } from "react-router"
-import { ApiError, api, type CurrentUser, type Item, type TaxRateNameGroup } from "../../lib/api"
+import { api, type CurrentUser, type Item, type TaxRateNameGroup } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
 import {
   clearItemDraft,
@@ -13,7 +13,9 @@ import {
   type ItemFormValues,
 } from "./draft"
 import { todayInTokyo } from "../../lib/tokyoDate"
+import { StepNumber } from "../forms/StepNumber"
 import { IncludedPrice } from "../tax/IncludedPrice"
+import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { kindLabel } from "./labels"
 import { MasterFrame } from "./MasterFrame"
@@ -46,6 +48,7 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
   const [hydrated, setHydrated] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const { show, dismiss } = useFlash()
   const dirty = useRef(false)
   const path = isNew ? "/items/new" : `/items/${itemId}`
   usePageHeader(isNew ? "物品を登録" : "物品を変更")
@@ -107,6 +110,7 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api(isNew ? "/items" : `/items/${itemId}`, {
         method: isNew ? "POST" : "PATCH",
@@ -114,9 +118,10 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
       })
       clearItemDraft(user)
       await queryClient.invalidateQueries({ queryKey: ["items"] })
+      show("保存しました", "create")
       navigate("/items")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["物品を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "物品を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -126,13 +131,15 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
     if (!itemId || !window.confirm("この物品を削除します。一覧から外れます。")) return
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api(`/items/${itemId}`, { method: "DELETE" })
       clearItemDraft(user)
       await queryClient.invalidateQueries({ queryKey: ["items"] })
+      show("削除しました", "delete")
       navigate("/items")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["物品を削除できませんでした。もう一度お試しください。"])
+      reportActionError(error, "物品を削除できませんでした。もう一度お試しください。", setErrors, show, true)
       setSubmitting(false)
     }
   }
@@ -179,7 +186,7 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
           <IncludedPrice taxRateNameId={values.tax_rate_name_id} unitPrice={values.unit_price} on={todayInTokyo()} />
           <label>
             発注点（空欄可）
-            <input inputMode="decimal" value={values.reorder_point} onChange={(event) => change("reorder_point", event.target.value)} />
+            <StepNumber label="発注点（空欄可）" value={values.reorder_point} allowZero onChange={(reorderPoint) => change("reorder_point", reorderPoint)} />
           </label>
           <label>
             カテゴリー（空欄可）

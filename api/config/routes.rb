@@ -19,7 +19,7 @@ Rails.application.routes.draw do
     resources :tax_rate_names, only: [:index, :update]
     resources :tax_rates, only: [:create, :update, :destroy]
     get "tax_quote", to: "tax_quotes#show"
-    resources :movements, only: [:index, :create, :destroy] do
+    resources :movements, only: [:index, :show, :create, :destroy] do
       collection do
         get :history
         get :context

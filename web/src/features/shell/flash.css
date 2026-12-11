@@ -1,0 +1,44 @@
+.flash-live {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: 100%;
+  pointer-events: none;
+}
+
+.flash-bar {
+  pointer-events: auto;
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 48px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.flash-bar:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+.flash-bar--create {
+  background: #00a35c;
+}
+
+.flash-bar--delete {
+  background: #0053fa;
+}
+
+.flash-bar--failure {
+  background: #cc0000;
+}

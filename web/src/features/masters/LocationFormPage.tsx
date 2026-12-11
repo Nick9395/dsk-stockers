@@ -2,9 +2,10 @@ import type { FormEvent } from "react"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams } from "react-router"
-import { ApiError, api, type CurrentUser, type StorageLocation } from "../../lib/api"
+import { api, type CurrentUser, type StorageLocation } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
 import { clearLocationDraft, readLocationDraft, writeLocationDraft } from "./draft"
+import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { MasterFrame } from "./MasterFrame"
 
@@ -32,6 +33,7 @@ function LocationForm({ user }: { user: CurrentUser["user"] }) {
   const [hydrated, setHydrated] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const { show, dismiss } = useFlash()
   const dirty = useRef(false)
   const path = isNew ? "/storage-locations/new" : `/storage-locations/${locationId}`
 
@@ -84,6 +86,7 @@ function LocationForm({ user }: { user: CurrentUser["user"] }) {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api(isNew ? "/storage_locations" : `/storage_locations/${locationId}`, {
         method: isNew ? "POST" : "PATCH",
@@ -91,9 +94,10 @@ function LocationForm({ user }: { user: CurrentUser["user"] }) {
       })
       clearLocationDraft(user)
       await queryClient.invalidateQueries({ queryKey: ["storage-locations"] })
+      show("保存しました", "create")
       navigate("/storage-locations")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["保管場所を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "保管場所を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -103,13 +107,15 @@ function LocationForm({ user }: { user: CurrentUser["user"] }) {
     if (!locationId || !window.confirm("この保管場所を削除します。一覧から外れます。")) return
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api(`/storage_locations/${locationId}`, { method: "DELETE" })
       clearLocationDraft(user)
       await queryClient.invalidateQueries({ queryKey: ["storage-locations"] })
+      show("削除しました", "delete")
       navigate("/storage-locations")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["保管場所を削除できませんでした。もう一度お試しください。"])
+      reportActionError(error, "保管場所を削除できませんでした。もう一度お試しください。", setErrors, show, true)
       setSubmitting(false)
     }
   }
