@@ -28,6 +28,15 @@ export function OutboundIcon() {
   )
 }
 
+export function HistoryIcon() {
+  return (
+    <Icon>
+      <path d="M8 7h11M8 12h11M8 17h11" />
+      <path d="M5 7h.01M5 12h.01M5 17h.01" strokeWidth="2.5" strokeLinecap="round" />
+    </Icon>
+  )
+}
+
 export function RegisterIcon() {
   return (
     <Icon>

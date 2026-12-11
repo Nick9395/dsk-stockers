@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import { ApiError, api, type CurrentUser } from "../../lib/api"
 import { pathAfterSignIn } from "../masters/draft"
+import { useFlash } from "../shell/flash"
 import { ErrorList } from "./LoginPage"
 import "./auth.css"
 
@@ -16,6 +17,7 @@ export function ResetPasswordPage() {
   const [passwordConfirmation, setPasswordConfirmation] = useState("")
   const [errors, setErrors] = useState<string[]>(token ? [] : ["この再設定リンクは無効です。もう一度メールの送信からやり直してください。"])
   const [submitting, setSubmitting] = useState(false)
+  const { show } = useFlash()
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -31,6 +33,7 @@ export function ResetPasswordPage() {
         },
       })
       queryClient.setQueryData(["me"], data)
+      show("ログインしました", "create")
       navigate(pathAfterSignIn(data.user))
     } catch (error) {
       setErrors(error instanceof ApiError ? error.errors : ["パスワードを再設定できませんでした。もう一度お試しください。"])

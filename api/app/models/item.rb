@@ -1,8 +1,8 @@
 class Item < ApplicationRecord
   KINDS = %w[consumable loan].freeze
   LIMIT = 1000
-  NAME_MAX = 100
-  UNIT_MAX = 20
+  NAME_MAX = 50
+  UNIT_MAX = 12
   CATEGORY_MAX = 50
   NUMBER_MAX = 50
   BARCODE_MAX = 64

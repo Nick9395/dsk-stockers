@@ -110,8 +110,9 @@ class Api::AccountsController < ApplicationController
   end
 
   def accounts_payload
+    # 契約者を先頭に固定し、ほかは作成順（id順）で並べる。
     accounts = current_user.company.active_users.includes(membership: :departments).sort_by do |user|
-      [user.membership.role == "admin" ? 0 : 1, user.login_id.to_s, user.email.to_s]
+      [user.membership.role == "admin" ? 0 : 1, user.id]
     end
     {
       accounts: accounts.map { |user| account_json(user) },

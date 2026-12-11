@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import { ApiError, api, type CurrentUser } from "../../lib/api"
 import { pathAfterSignIn } from "../masters/draft"
+import { useFlash } from "../shell/flash"
 import { ErrorList } from "./LoginPage"
 import "./auth.css"
 
@@ -25,6 +26,7 @@ export function InvitationPage() {
   const [passwordConfirmation, setPasswordConfirmation] = useState("")
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const { show } = useFlash()
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -41,6 +43,7 @@ export function InvitationPage() {
         },
       })
       queryClient.setQueryData(["me"], data)
+      show("ログインしました", "create")
       navigate(pathAfterSignIn(data.user))
     } catch (error) {
       setErrors(error instanceof ApiError ? error.errors : ["登録できませんでした。もう一度お試しください。"])

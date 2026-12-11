@@ -1,7 +1,7 @@
 import type { ComponentType } from "react"
 import type { CurrentUser } from "../../lib/api"
 import { canMaintainMasters, canRecordInbound } from "../users/labels"
-import { InboundIcon, OutboundIcon, RegisterIcon, UsersIcon } from "./icons"
+import { HistoryIcon, InboundIcon, OutboundIcon, RegisterIcon, UsersIcon } from "./icons"
 
 export type WorkLink = {
   to: string
@@ -13,6 +13,7 @@ export function workLinks(role: CurrentUser["user"]["role"]): WorkLink[] {
   const links: WorkLink[] = []
   if (canRecordInbound(role)) links.push({ to: "/inbound", label: "入庫", Icon: InboundIcon })
   links.push({ to: "/outbound", label: "出庫", Icon: OutboundIcon })
+  links.push({ to: "/history", label: "履歴", Icon: HistoryIcon })
   if (canMaintainMasters(role)) links.push({ to: "/masters", label: "登録", Icon: RegisterIcon })
   if (role === "admin") links.push({ to: "/accounts", label: "ユーザー管理", Icon: UsersIcon })
   return links

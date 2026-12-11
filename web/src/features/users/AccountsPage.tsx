@@ -3,8 +3,10 @@ import { useEffect, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate } from "react-router"
 import QRCode from "qrcode"
-import { ApiError, api, type Account, type CurrentUser } from "../../lib/api"
+import { api, type Account, type CurrentUser } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
+import { reportActionError, useFlash } from "../shell/flash"
+import { HintTip } from "../shell/HintTip"
 import { usePageHeader } from "../shell/pageHeader"
 import { roleLabel } from "./labels"
 import "../auth/auth.css"
@@ -36,9 +38,29 @@ export function AccountsPage() {
   const [passwordConfirmation, setPasswordConfirmation] = useState("")
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const { show, dismiss } = useFlash()
   const [copied, setCopied] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
   const count = accounts.data ? `${accounts.data.active_count} / ${accounts.data.limit} 件` : null
   usePageHeader("ユーザー管理", count)
+  useEffect(() => {
+    if (!formOpen) return
+    const heading = document.getElementById("account-issue-title")
+    const form = document.getElementById("account-issue-form")
+    if (!heading || !form) return
+    const frame = window.requestAnimationFrame(() => {
+      const headerHeight = 48
+      const headingTop = heading.getBoundingClientRect().top + window.scrollY
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+      const shortfall = Math.ceil(headingTop - headerHeight - maxScroll)
+      if (shortfall > 0) form.style.marginBottom = `${shortfall}px`
+      if (typeof heading.scrollIntoView === "function") heading.scrollIntoView({ block: "start" })
+    })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      form.style.marginBottom = ""
+    }
+  }, [formOpen])
 
   if (me.isPending) {
     return (
@@ -60,6 +82,7 @@ export function AccountsPage() {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api("/accounts", {
         method: "POST",
@@ -75,9 +98,11 @@ export function AccountsPage() {
       setDisplayName("")
       setPassword("")
       setPasswordConfirmation("")
+      setErrors([])
+      setFormOpen(false)
       await queryClient.invalidateQueries({ queryKey: ["accounts"] })
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["アカウントを発行できませんでした。もう一度お試しください。"])
+      reportActionError(error, "アカウントを発行できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -99,27 +124,63 @@ export function AccountsPage() {
         ) : (
           <>
             <section className="account-login-link">
-              <h2 className="auth-form__heading">倉庫の端末用ログイン</h2>
-              <p className="auth-page__lead">このアドレスでは、会社コードの入力が省略されます。</p>
-              <p className="account-login-link__url">{accounts.data.login_url}</p>
-              <button className="auth-form__secondary" type="button" onClick={() => void copyLoginUrl()}>
-                {copied ? "コピーしました" : "アドレスをコピー"}
-              </button>
-              <LoginQr url={accounts.data.login_url} />
+              <h2 className="auth-form__heading" aria-labelledby="warehouse-login-title">
+                <span className="hint-heading">
+                  <span id="warehouse-login-title">倉庫の端末用ログイン</span>
+                  <HintTip text="このURLからログインすると会社コードの入力を省くことができます" />
+                </span>
+              </h2>
+              <div className="account-login-link__row">
+                <div className="account-login-link__pair">
+                  <LoginQr url={accounts.data.login_url} />
+                  <p className="account-login-link__url">{accounts.data.login_url}</p>
+                </div>
+                <button className="auth-form__secondary account-login-link__copy" type="button" onClick={() => void copyLoginUrl()}>
+                  {copied ? "コピーしました" : "アドレスをコピー"}
+                </button>
+              </div>
             </section>
-            <ul className="account-list">
+            <h2 className="account-directory__title">アカウント一覧</h2>
+            <ul className="account-list account-directory">
+              <li className="account-directory__head">
+                <span>権限</span>
+                <span>表示名</span>
+                <span>ID</span>
+              </li>
               {accounts.data.accounts.map((account) => (
                 <li key={account.id}>
                   <Link to={`/accounts/${account.id}`}>
-                    <span>{roleLabel[account.role]}</span>
-                    <strong>{account.display_name || account.login_id || account.email}</strong>
-                    {account.login_id ? <small>{account.login_id}</small> : null}
+                    <span className="account-directory__role">{roleLabel[account.role]}</span>
+                    <strong className="account-directory__name">
+                      <span className="account-directory__narrow">{account.display_name || account.login_id || account.email}</span>
+                      <span className="account-directory__wide">{account.display_name ?? ""}</span>
+                    </strong>
+                    <small className={account.login_id ? "account-directory__login" : "account-directory__login account-directory__login--empty"}>
+                      {account.login_id ? <span className="account-directory__narrow">{account.login_id}</span> : null}
+                      <span className="account-directory__wide">{account.login_id || account.email || ""}</span>
+                    </small>
                   </Link>
                 </li>
               ))}
             </ul>
-            <form className="auth-form" onSubmit={submit}>
-              <h2 className="auth-form__heading">アカウントを発行</h2>
+            <button
+              className="account-issue-toggle"
+              type="button"
+              aria-expanded={formOpen}
+              aria-controls="account-issue-form"
+              onClick={() => setFormOpen((open) => !open)}
+            >
+              {formOpen ? "入力フォームを閉じる" : "＋ アカウントを発行"}
+            </button>
+            <form
+              id="account-issue-form"
+              className={formOpen ? "auth-form account-issue is-open" : "auth-form account-issue"}
+              aria-labelledby="account-issue-title"
+              onSubmit={submit}
+            >
+              <h2 id="account-issue-title" className="auth-form__heading account-issue__heading">
+                アカウントを発行
+              </h2>
               <ErrorList errors={errors} />
               <label>
                 役割
@@ -161,15 +222,17 @@ export function AccountsPage() {
                   required
                 />
               </label>
-              <button className="auth-form__submit" type="submit" disabled={submitting}>
-                発行する
-              </button>
+              <div className="account-issue__actions">
+                <button className="auth-form__submit" type="submit" disabled={submitting}>
+                  発行する
+                </button>
+                <Link className="auth-form__submit account-issue__dashboard" to="/home">
+                  ダッシュボード
+                </Link>
+              </div>
             </form>
           </>
         )}
-        <p className="auth-page__links">
-          <Link to="/home">ダッシュボードへもどる</Link>
-        </p>
       </div>
     </div>
   )

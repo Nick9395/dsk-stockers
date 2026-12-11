@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { api, type CurrentUser } from "../../lib/api"
+import { ApiError, api, type CurrentUser } from "../../lib/api"
 import { clearDrafts } from "../masters/draft"
+import { useFlash } from "./flash"
 import { PageHeaderProvider, usePageHeaderState } from "./pageHeader"
 import { workLinks } from "./workLinks"
 import "../auth/auth.css"
@@ -76,6 +77,7 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
   const queryClient = useQueryClient()
   const menuRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
+  const { show } = useFlash()
   const header = usePageHeaderState()
   const links = workLinks(user.role)
   const accountName = user.display_name || user.login_id || user.email
@@ -97,9 +99,16 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
   }, [open])
 
   async function logout() {
-    await api("/session", { method: "DELETE" })
+    try {
+      await api("/session", { method: "DELETE" })
+    } catch (error) {
+      const message = error instanceof ApiError ? error.errors[0] : undefined
+      show(message || "ログアウトできませんでした。もう一度お試しください。", "failure")
+      return
+    }
     clearDrafts(user)
     queryClient.removeQueries({ queryKey: ["me"] })
+    show("ログアウトしました", "create")
     navigate("/")
   }
 

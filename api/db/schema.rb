@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -115,7 +115,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_010000) do
     t.string "kind", null: false
     t.date "occurred_on", null: false
     t.bigint "item_id", null: false
-    t.bigint "storage_location_id", null: false
+    t.bigint "storage_location_id"
     t.bigint "department_id"
     t.bigint "purpose_id"
     t.bigint "staff_member_id"
@@ -131,6 +131,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_010000) do
     t.string "trouble_reason"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "note"
+    t.bigint "source_movement_id"
     t.index ["company_id", "kind", "occurred_on"], name: "index_movements_on_company_id_and_kind_and_occurred_on"
     t.index ["company_id"], name: "index_movements_on_company_id"
     t.index ["department_id"], name: "index_movements_on_department_id"
@@ -138,6 +140,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_010000) do
     t.index ["item_id"], name: "index_movements_on_item_id"
     t.index ["purpose_id"], name: "index_movements_on_purpose_id"
     t.index ["recorded_by_id"], name: "index_movements_on_recorded_by_id"
+    t.index ["source_movement_id"], name: "index_movements_on_source_movement_id"
     t.index ["staff_member_id"], name: "index_movements_on_staff_member_id"
     t.index ["storage_location_id"], name: "index_movements_on_storage_location_id"
   end
@@ -232,6 +235,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_010000) do
   add_foreign_key "movements", "companies"
   add_foreign_key "movements", "departments"
   add_foreign_key "movements", "items"
+  add_foreign_key "movements", "movements", column: "source_movement_id"
   add_foreign_key "movements", "purposes"
   add_foreign_key "movements", "staff_members"
   add_foreign_key "movements", "storage_locations"

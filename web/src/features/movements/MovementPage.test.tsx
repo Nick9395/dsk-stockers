@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { Link, MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { CurrentUser } from "../../lib/api"
+import { FlashProvider } from "../shell/flash"
 import { MovementPage } from "./MovementPage"
 
 const api = vi.hoisted(() => vi.fn())
@@ -34,12 +35,14 @@ function renderPage() {
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/inbound"]}>
-          <Routes>
-            <Route path="/inbound" element={children} />
-            <Route path="/home" element={<p>ダッシュボード</p>} />
-          </Routes>
-        </MemoryRouter>
+        <FlashProvider>
+          <MemoryRouter initialEntries={["/inbound"]}>
+            <Routes>
+              <Route path="/inbound" element={children} />
+              <Route path="/home" element={<p>ダッシュボード</p>} />
+            </Routes>
+          </MemoryRouter>
+        </FlashProvider>
       </QueryClientProvider>
     )
   }
@@ -112,22 +115,16 @@ describe("入庫の複数行", () => {
     expect(screen.queryByRole("button", { name: "記録する" })).toBeNull()
   })
 
-  it("2行を1回の記録として送る", async () => {
+  it("1行を記録し、行追加は出さない", async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole("button", { name: "記録する" })
+    expect(screen.queryByRole("button", { name: "+ 行追加" })).toBeNull()
+    expect(screen.queryByText("1行目")).toBeNull()
 
-    await user.selectOptions(screen.getByRole("combobox", { name: /^物品/ }), "2")
-    await user.selectOptions(screen.getByRole("combobox", { name: /^保管場所/ }), "3")
+    await user.selectOptions(screen.getByRole("combobox", { name: "物品" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
     await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
-    await user.click(screen.getByRole("button", { name: "+ 行追加" }))
-
-    const items = screen.getAllByRole("combobox", { name: /^物品/ })
-    const locations = screen.getAllByRole("combobox", { name: /^保管場所/ })
-    const quantities = screen.getAllByRole("textbox", { name: "数量" })
-    await user.selectOptions(items[1], "2")
-    await user.selectOptions(locations[1], "3")
-    await user.type(quantities[1], "1")
     await user.click(screen.getByRole("button", { name: "記録する" }))
 
     expect(api).toHaveBeenCalledWith(
@@ -136,10 +133,7 @@ describe("入庫の複数行", () => {
         method: "POST",
         body: expect.objectContaining({
           kind: "inbound",
-          lines: [
-            expect.objectContaining({ item_id: "2", storage_location_id: "3", quantity: "2" }),
-            expect.objectContaining({ item_id: "2", storage_location_id: "3", quantity: "1" }),
-          ],
+          lines: [expect.objectContaining({ item_id: "2", storage_location_id: "3", quantity: "2" })],
         }),
       }),
     )
@@ -167,19 +161,56 @@ describe("入庫の複数行", () => {
     )
   })
 
+  it("トラブル記録は1物品で送り、単価欄と行追加は出さない", async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole("button", { name: "記録する" })
+    await user.selectOptions(screen.getByRole("combobox", { name: "種類" }), "trouble")
+
+    expect(await screen.findByRole("combobox", { name: "内容" })).toBeTruthy()
+    expect(screen.queryByRole("combobox", { name: "納品トラブル（任意）" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "+ 行追加" })).toBeNull()
+    expect(screen.queryByRole("textbox", { name: "税抜単価（任意）" })).toBeNull()
+    expect(screen.getByText("在庫数は変わりません。税抜単価は物品の単価を記録に写します。")).toBeTruthy()
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "内容" }), "defect")
+    await user.selectOptions(screen.getByRole("combobox", { name: "物品" }), "2")
+    await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
+    await user.type(screen.getByRole("textbox", { name: "備考（任意）" }), "箱が潰れていた")
+    expect(screen.getByText("在庫数は変わりません。記録する税抜単価は 120 円です。")).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "記録する" }))
+
+    expect(api).toHaveBeenCalledWith(
+      "/movements",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.objectContaining({
+          kind: "trouble",
+          trouble_reason: "defect",
+          note: "箱が潰れていた",
+          lines: [expect.objectContaining({ item_id: "2", storage_location_id: "", quantity: "2" })],
+        }),
+      }),
+    )
+    const posted = api.mock.calls.find((call) => call[0] === "/movements" && call[1]?.method === "POST")
+    expect(posted?.[1].body.lines[0].unit_price).toBeUndefined()
+  })
+
   it("サイドバーの移動で種類をその画面に合わせる", async () => {
     const user = userEvent.setup()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/inbound"]}>
-          <Link to="/inbound">入庫へ</Link>
-          <Link to="/outbound">出庫へ</Link>
-          <Routes>
-            <Route path="/inbound" element={<MovementPage kind="inbound" />} />
-            <Route path="/outbound" element={<MovementPage kind="outbound" />} />
-          </Routes>
-        </MemoryRouter>
+        <FlashProvider>
+          <MemoryRouter initialEntries={["/inbound"]}>
+            <Link to="/inbound">入庫へ</Link>
+            <Link to="/outbound">出庫へ</Link>
+            <Routes>
+              <Route path="/inbound" element={<MovementPage kind="inbound" />} />
+              <Route path="/outbound" element={<MovementPage kind="outbound" />} />
+            </Routes>
+          </MemoryRouter>
+        </FlashProvider>
       </QueryClientProvider>,
     )
 

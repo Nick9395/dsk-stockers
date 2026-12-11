@@ -1,14 +1,21 @@
 class Api::MovementsController < ApplicationController
   before_action :require_active_user
   before_action :require_inbound_editor, only: :create
+  before_action :require_stock_reducer, only: :create
 
   def index
     company = current_user.company
     inbound = Movement.recent(company.movements.where(kind: "inbound"))
     outbound = Movement.recent(company.movements.where(kind: %w[outbound warehouse_return]))
+    trouble = Movement.recent(company.movements.where(kind: %w[trouble stock_reduction]))
+    reduced = Movement.reduced_quantities(company, trouble.select(&:reducible_reason?).map(&:id))
+    summary = DashboardSummary.build(company: company, year: params[:year])
     render json: {
       inbound: inbound.map { |movement| movement_json(movement) },
-      outbound: outbound.map { |movement| movement_json(movement) }
+      outbound: outbound.map { |movement| movement_json(movement) },
+      trouble: trouble.map { |movement| movement_json(movement, reduced) },
+      latest: summary[:latest],
+      contribution: summary[:contribution]
     }
   end
 
@@ -30,15 +37,29 @@ class Api::MovementsController < ApplicationController
                           .limit(3)
                           .to_a
                           .reverse
+    balances = MovementBalance.after_all(current_user.company, recent)
     render json: {
-      recent: recent.map { |movement| recent_json(movement) },
+      recent: recent.map { |movement| recent_json(movement, balances) },
       current_quantity: DecimalText.format(StockBalance.for(current_user.company, item.id, location.id)),
       return_quote: return_quote(item, location)
     }
   end
 
+  def show
+    movement = current_user.company.movements.includes(:item, :storage_location, :department, :purpose, :staff_member).find_by(id: params[:id])
+    if movement.nil?
+      return render_errors(["記録が見つかりません"], status: :not_found)
+    end
+
+    render json: { movement: movement_json(movement) }
+  end
+
   def create
-    result = MovementEntry.create(company: current_user.company, user: current_user, params: params)
+    result = if %w[trouble stock_reduction].include?(params[:kind].to_s)
+      TroubleEntry.create(company: current_user.company, user: current_user, params: params)
+    else
+      MovementEntry.create(company: current_user.company, user: current_user, params: params)
+    end
     if result.errors.any?
       render_errors(result.errors)
     else
@@ -64,6 +85,10 @@ class Api::MovementsController < ApplicationController
         render_errors(["記録が見つかりません"], status: :not_found)
         next
       end
+      if movement.kind == "trouble" && movement.stock_reductions.exists?
+        render_errors(["在庫を減らした記録があるため、先にその記録を削除してください"])
+        next
+      end
       current_user.company.movement_deletions.create!(
         deleted_by: current_user,
         kind: movement.kind,
@@ -84,6 +109,12 @@ class Api::MovementsController < ApplicationController
     require_master_editor
   end
 
+  def require_stock_reducer
+    return unless params[:kind].to_s == "stock_reduction"
+
+    require_master_editor
+  end
+
   def return_quote(item, location)
     department_id = params[:department_id].presence
     return nil if department_id.blank?
@@ -97,17 +128,21 @@ class Api::MovementsController < ApplicationController
     }
   end
 
-  def recent_json(movement)
+  def recent_json(movement, balances)
     {
       occurred_on: movement.occurred_on.iso8601,
       kind: movement.kind,
       quantity: DecimalText.format(movement.quantity),
       unit: movement.item.unit,
-      balance: DecimalText.format(MovementBalance.after(movement))
+      balance: DecimalText.format(balances.fetch(movement.id))
     }
   end
 
-  def movement_json(movement)
+  def movement_json(movement, reduced = nil)
+    reducible = movement.reducible_reason?
+    reduced_amount = if reducible
+      reduced ? reduced.fetch(movement.id, 0) : movement.stock_reductions.sum(:quantity)
+    end
     {
       id: movement.id,
       kind: movement.kind,
@@ -116,7 +151,7 @@ class Api::MovementsController < ApplicationController
       item_name: movement.item.name,
       unit: movement.item.unit,
       storage_location_id: movement.storage_location_id,
-      storage_location_name: movement.storage_location.name,
+      storage_location_name: movement.storage_location&.name,
       department_id: movement.department_id,
       department_name: movement.department&.name,
       purpose_id: movement.purpose_id,
@@ -132,6 +167,11 @@ class Api::MovementsController < ApplicationController
       tax_included_amount: movement.tax_included_amount,
       supplier_name: movement.supplier_name,
       trouble_reason: movement.trouble_reason,
+      note: movement.note,
+      source_movement_id: movement.source_movement_id,
+      reduced_quantity: reduced_amount.nil? ? nil : DecimalText.format(reduced_amount),
+      remaining_quantity: reduced_amount.nil? ? nil : DecimalText.format([movement.quantity - reduced_amount, 0].max),
+      can_reduce: reducible && %w[admin editor].include?(current_user.membership&.role),
       can_delete: movement.recorded_by_id == current_user.id || current_user.membership&.role == "admin"
     }
   end

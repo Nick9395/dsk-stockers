@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { emptyItemForm, writeItemDraft } from "./draft"
+import { FlashProvider } from "../shell/flash"
 import { ItemFormPage } from "./ItemFormPage"
 import type { CurrentUser } from "../../lib/api"
 
@@ -31,12 +32,14 @@ function renderPage() {
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/items/new"]}>
-          <Routes>
-            <Route path="/items/new" element={children} />
-            <Route path="/items" element={<p>物品一覧</p>} />
-          </Routes>
-        </MemoryRouter>
+        <FlashProvider>
+          <MemoryRouter initialEntries={["/items/new"]}>
+            <Routes>
+              <Route path="/items/new" element={children} />
+              <Route path="/items" element={<p>物品一覧</p>} />
+            </Routes>
+          </MemoryRouter>
+        </FlashProvider>
       </QueryClientProvider>
     )
   }

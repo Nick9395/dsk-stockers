@@ -1,11 +1,12 @@
 import type { FormEvent } from "react"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ApiError, api, type TaxRateNameGroup } from "../../lib/api"
+import { api, type TaxRateNameGroup } from "../../lib/api"
 import { todayInTokyo } from "../../lib/tokyoDate"
 import { ErrorList } from "../auth/LoginPage"
 import { masterButtonClass, MasterFooterLink } from "../masters/MasterActions"
 import { MasterFrame } from "../masters/MasterFrame"
+import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 
 const fieldClass =
@@ -38,6 +39,7 @@ function TaxRateList() {
   const [editDate, setEditDate] = useState("")
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const { show, dismiss } = useFlash()
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["tax-rate-names"] })
@@ -49,13 +51,15 @@ function TaxRateList() {
     event.preventDefault()
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api("/tax_rates", { method: "POST", body: { name, rate, effective_on: effectiveOn } })
       setName("")
       setRate("")
       await refresh()
+      show("保存しました", "create")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["税率を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "税率を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -65,6 +69,7 @@ function TaxRateList() {
     const nextName = nameDrafts[group.id] ?? group.name
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api(`/tax_rate_names/${group.id}`, { method: "PATCH", body: { name: nextName } })
       setNameDrafts((current) => {
@@ -73,8 +78,9 @@ function TaxRateList() {
         return next
       })
       await refresh()
+      show("保存しました", "create")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["税率を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "税率を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -83,12 +89,14 @@ function TaxRateList() {
   async function saveRow(id: number) {
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api(`/tax_rates/${id}`, { method: "PATCH", body: { rate: editRate, effective_on: editDate } })
       setEditingId(null)
       await refresh()
+      show("保存しました", "create")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["税率を保存できませんでした。もう一度お試しください。"])
+      reportActionError(error, "税率を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -98,11 +106,13 @@ function TaxRateList() {
     if (!window.confirm("この税率を削除します。")) return
     setSubmitting(true)
     setErrors([])
+    dismiss()
     try {
       await api(`/tax_rates/${id}`, { method: "DELETE" })
       await refresh()
+      show("削除しました", "delete")
     } catch (error) {
-      setErrors(error instanceof ApiError ? error.errors : ["税率を削除できませんでした。もう一度お試しください。"])
+      reportActionError(error, "税率を削除できませんでした。もう一度お試しください。", setErrors, show, true)
     } finally {
       setSubmitting(false)
     }

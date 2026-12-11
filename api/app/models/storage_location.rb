@@ -1,5 +1,5 @@
 class StorageLocation < ApplicationRecord
-  NAME_MAX = 100
+  NAME_MAX = 30
 
   belongs_to :company
 

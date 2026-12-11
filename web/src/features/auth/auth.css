@@ -84,6 +84,79 @@
   outline-offset: 2px;
 }
 
+.step-number {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.auth-form .step-number input {
+  width: 100%;
+  padding-right: 40px;
+}
+
+.step-number__buttons {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 32px;
+  border-left: 1px solid #111;
+}
+
+.step-number__chevron {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+}
+
+.step-number__chevron--up {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.step-number__chevron--down {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.step-number__buttons button {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  color: #111;
+  cursor: pointer;
+}
+
+.step-number__buttons button + button {
+  border-top: 1px solid #111;
+}
+
+.step-number__buttons button:hover {
+  background: #f3f3f3;
+}
+
+.step-number__buttons button:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: -2px;
+}
+
+.step-number__buttons button:disabled {
+  color: #111;
+  cursor: default;
+  opacity: 0.4;
+}
+
 .master-table {
   display: none;
 }
@@ -122,8 +195,8 @@
   box-sizing: border-box;
   min-height: 48px;
   border: 1px solid #111;
-  background: #fff;
-  color: #111;
+  background: #111;
+  color: #fff;
   font: inherit;
   font-size: 1rem;
   text-decoration: none;
@@ -131,8 +204,14 @@
 }
 
 .auth-form__secondary:hover {
-  background: #111;
+  border-color: #333;
+  background: #333;
   color: #fff;
+}
+
+.auth-form__secondary:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .auth-form__secondary:focus-visible {
@@ -169,8 +248,9 @@ a.auth-form__submit {
 }
 
 .auth-form__submit:hover {
-  background: #fff;
-  color: #111;
+  border-color: #333;
+  background: #333;
+  color: #fff;
 }
 
 .auth-form__submit:disabled {
@@ -245,21 +325,230 @@ a.auth-form__submit {
   margin-top: 28px;
 }
 
+.account-login-link__row {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-login-link__pair {
+  display: contents;
+}
+
 .account-login-link__url {
+  order: 1;
+  align-self: center;
+  width: fit-content;
+  max-width: 100%;
   margin: 12px 0;
   line-height: 1.6;
+  text-align: center;
   word-break: break-all;
 }
 
+.account-login-link__copy {
+  order: 2;
+  align-self: center;
+  width: auto;
+  margin-top: 16px;
+  padding: 0 16px;
+  white-space: nowrap;
+}
+
 .account-login-link__qr {
+  order: 3;
   display: block;
   width: 240px;
   height: 240px;
   margin: 16px auto 0;
 }
 
+.account-directory__title,
+.account-directory__head,
+.account-directory__wide {
+  display: none;
+}
+
+.account-directory__login--empty {
+  display: none;
+}
+
+.account-directory__name .account-directory__narrow {
+  color: #111;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.account-issue-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: fit-content;
+  min-height: 48px;
+  margin: 28px auto 0;
+  padding: 0 16px;
+  border: 1px solid #111;
+  background: #111;
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.account-issue-toggle:hover {
+  border-color: #333;
+  background: #333;
+  color: #fff;
+}
+
+.account-issue-toggle:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 3px;
+}
+
+.account-issue {
+  display: none;
+  margin-top: 16px;
+  padding: 24px;
+  border: 1px solid #111;
+}
+
+.account-issue.is-open {
+  display: flex;
+}
+
+.account-issue__heading {
+  scroll-margin-top: 48px;
+}
+
+.account-issue__actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.account-issue__actions .auth-form__submit {
+  box-sizing: border-box;
+  width: auto;
+  flex: 0 0 auto;
+  padding: 0 16px;
+}
+
+a.account-issue__dashboard {
+  display: inline-flex;
+}
+
 .account-issued-password {
   margin: 24px 0 0;
   line-height: 1.7;
   word-break: break-all;
+}
+
+@media (min-width: 800px) {
+  .account-login-link__row {
+    align-items: center;
+    gap: 16px;
+    margin-top: 16px;
+  }
+
+  .account-login-link__pair {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .account-login-link__qr,
+  .account-login-link__url,
+  .account-login-link__copy {
+    order: 0;
+  }
+
+  .account-login-link__qr {
+    width: 120px;
+    height: 120px;
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  .account-login-link__url {
+    align-self: auto;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+    text-align: left;
+  }
+
+  .account-login-link__copy {
+    align-self: auto;
+    margin-top: 0;
+  }
+
+  .account-directory__title {
+    display: block;
+    margin: 28px 0 0;
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .account-directory {
+    margin-top: 12px;
+  }
+
+  .account-directory__head,
+  .account-directory a {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 16px;
+    align-items: center;
+    padding: 12px 0;
+  }
+
+  .account-directory__head {
+    border-bottom: 1px solid #cfcfcf;
+  }
+
+  .account-directory__head span {
+    color: #111;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .account-directory a {
+    border-top: 0;
+    border-bottom: 1px solid #cfcfcf;
+  }
+
+  .account-directory a .account-directory__role,
+  .account-directory a .account-directory__name,
+  .account-directory a .account-directory__wide,
+  .account-directory a small {
+    min-width: 0;
+    color: #111;
+    font-size: 1rem;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+
+  .account-directory__role {
+    white-space: nowrap;
+  }
+
+  .account-directory__narrow {
+    display: none;
+  }
+
+  .account-directory__wide {
+    display: block;
+  }
+
+  .account-directory__login--empty {
+    display: block;
+  }
+
 }

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate, useNavigate, useParams } from "react-router"
 import { ApiError, api, type CurrentUser } from "../../lib/api"
 import { pathAfterSignIn } from "../masters/draft"
+import { useFlash } from "../shell/flash"
 import "./auth.css"
 
 const companyCodePattern = /^[a-z0-9]{8,20}$/
@@ -28,6 +29,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("")
   const [ownerErrors, setOwnerErrors] = useState<string[]>([])
   const [ownerSubmitting, setOwnerSubmitting] = useState(false)
+  const { show } = useFlash()
 
   if (me.isSuccess) {
     return <Navigate to="/home" replace />
@@ -39,6 +41,7 @@ export function LoginPage() {
     try {
       const data = await api<CurrentUser>("/session", { method: "POST", body })
       queryClient.setQueryData(["me"], data)
+      show("ログインしました", "create")
       navigate(pathAfterSignIn(data.user))
     } catch (error) {
       setErrors(error instanceof ApiError ? error.errors : ["ログインできませんでした。もう一度お試しください。"])
