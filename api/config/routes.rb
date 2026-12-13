@@ -25,6 +25,7 @@ Rails.application.routes.draw do
         get :context
       end
     end
+    get "stocks", to: "stocks#index"
     get "stock", to: "stocks#show"
     get "department_staff", to: "department_staff#show"
     patch "department_staff", to: "department_staff#update"

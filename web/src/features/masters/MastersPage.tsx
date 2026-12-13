@@ -27,7 +27,9 @@ export function MastersPage() {
                 </li>
               ))}
             </ul>
-            <MasterFooterLink to="/home">ダッシュボードへもどる</MasterFooterLink>
+            <MasterFooterLink className="w-40" to="/home">
+              ダッシュボード
+            </MasterFooterLink>
           </div>
         </div>
       )}

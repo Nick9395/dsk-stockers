@@ -98,21 +98,23 @@ describe("ユーザー管理", () => {
   it("閉じても入力を残し、発行すると閉じて入力を消す", async () => {
     const user = userEvent.setup()
     renderPage()
-    const open = await screen.findByRole("button", { name: "＋ アカウントを発行" })
-    const form = screen.getByRole("form", { name: "アカウントを発行" })
+    const open = await screen.findByRole("button", { name: "＋ アカウント発行" })
+    const form = screen.getByRole("form", { name: "アカウント発行" })
     expect(form.className).not.toContain("is-open")
+    expect(screen.getByRole("link", { name: "ダッシュボード" })).toBeTruthy()
 
     await user.click(open)
-    expect(screen.getByRole("button", { name: "入力フォームを閉じる" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "アカウント発行を閉じる" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "ダッシュボード" })).toBeTruthy()
     expect(form.className).toContain("is-open")
 
     const loginId = screen.getByRole("textbox", { name: "アカウントID" })
     await user.type(loginId, "ward0009")
-    await user.click(screen.getByRole("button", { name: "入力フォームを閉じる" }))
+    await user.click(screen.getByRole("button", { name: "アカウント発行を閉じる" }))
     expect(form.className).not.toContain("is-open")
     expect((loginId as HTMLInputElement).value).toBe("ward0009")
 
-    await user.click(screen.getByRole("button", { name: "＋ アカウントを発行" }))
+    await user.click(screen.getByRole("button", { name: "＋ アカウント発行" }))
     expect((screen.getByRole("textbox", { name: "アカウントID" }) as HTMLInputElement).value).toBe("ward0009")
 
     await user.type(screen.getByLabelText("初期パスワード"), "password12")
@@ -123,6 +125,6 @@ describe("ユーザー管理", () => {
       expect(form.className).not.toContain("is-open")
     })
     expect((screen.getByRole("textbox", { name: "アカウントID" }) as HTMLInputElement).value).toBe("")
-    expect(screen.getByRole("button", { name: "＋ アカウントを発行" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "＋ アカウント発行" })).toBeTruthy()
   })
 })

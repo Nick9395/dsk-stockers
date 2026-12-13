@@ -1,11 +1,12 @@
 import type { FormEvent } from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate } from "react-router"
 import { api, type CurrentUser } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
+import { shortButtonClass, toggleButtonClass } from "./actionButtons"
 import { DepartmentStaffSection } from "./DepartmentStaffSection"
 import "../auth/auth.css"
 import "../shell/shell.css"
@@ -22,9 +23,29 @@ export function ProfilePage() {
   const [password, setPassword] = useState("")
   const [passwordConfirmation, setPasswordConfirmation] = useState("")
   const [errors, setErrors] = useState<string[]>([])
+  const [passwordErrors, setPasswordErrors] = useState<string[]>([])
+  const [passwordOpen, setPasswordOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const { show, dismiss } = useFlash()
   usePageHeader("アカウント設定")
+  useEffect(() => {
+    if (!passwordOpen) return
+    const heading = document.getElementById("password-change-title")
+    const form = document.getElementById("password-change-form")
+    if (!heading || !form) return
+    const frame = window.requestAnimationFrame(() => {
+      const headerHeight = 48
+      const headingTop = heading.getBoundingClientRect().top + window.scrollY
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+      const shortfall = Math.ceil(headingTop - headerHeight - maxScroll)
+      if (shortfall > 0) form.style.marginBottom = `${shortfall}px`
+      if (typeof heading.scrollIntoView === "function") heading.scrollIntoView({ block: "start" })
+    })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      form.style.marginBottom = ""
+    }
+  }, [passwordOpen])
 
   if (me.isPending) {
     return (
@@ -64,7 +85,7 @@ export function ProfilePage() {
   async function savePassword(event: FormEvent) {
     event.preventDefault()
     setSubmitting(true)
-    setErrors([])
+    setPasswordErrors([])
     dismiss()
     try {
       const data = await api<CurrentUser>("/profile", {
@@ -79,9 +100,10 @@ export function ProfilePage() {
       setCurrentPassword("")
       setPassword("")
       setPasswordConfirmation("")
+      setPasswordOpen(false)
       show("パスワードを変更しました。", "create")
     } catch (error) {
-      reportActionError(error, "パスワードを変更できませんでした。もう一度お試しください。", setErrors, show)
+      reportActionError(error, "パスワードを変更できませんでした。もう一度お試しください。", setPasswordErrors, show)
     } finally {
       setSubmitting(false)
     }
@@ -89,7 +111,7 @@ export function ProfilePage() {
 
   return (
     <div className="auth-page">
-      <div className="auth-page__panel">
+      <div className="auth-page__panel auth-page__panel--settings">
         <p className="auth-page__email">{user.login_id || user.email}</p>
         <ErrorList errors={errors} />
         <form className="auth-form" onSubmit={saveName}>
@@ -97,12 +119,33 @@ export function ProfilePage() {
             表示名（任意）
             <input value={shownName} onChange={(event) => setDisplayName(event.target.value)} />
           </label>
-          <button className="auth-form__submit" type="submit" disabled={submitting}>
+          <button className={shortButtonClass} type="submit" disabled={submitting}>
             表示名を保存
           </button>
         </form>
-        <form className="auth-form" onSubmit={savePassword}>
-          <h2 className="auth-form__heading">パスワードを変更</h2>
+        {passwordOpen ? null : (
+          <div className="mt-7 flex justify-center">
+            <button
+              className={toggleButtonClass}
+              type="button"
+              aria-expanded={false}
+              aria-controls="password-change-form"
+              onClick={() => setPasswordOpen(true)}
+            >
+              ＋ パスワード変更
+            </button>
+          </div>
+        )}
+        <form
+          id="password-change-form"
+          className={passwordOpen ? "auth-form account-issue is-open" : "auth-form account-issue"}
+          aria-labelledby="password-change-title"
+          onSubmit={savePassword}
+        >
+          <h2 id="password-change-title" className="auth-form__heading account-issue__heading">
+            パスワード変更
+          </h2>
+          <ErrorList errors={passwordErrors} />
           <label>
             現在のパスワード
             <input
@@ -133,14 +176,31 @@ export function ProfilePage() {
               required
             />
           </label>
-          <button className="auth-form__submit" type="submit" disabled={submitting}>
-            パスワードを変更
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button className={shortButtonClass} type="submit" disabled={submitting}>
+              変更する
+            </button>
+            <button
+              className={toggleButtonClass}
+              type="button"
+              aria-expanded={true}
+              aria-controls="password-change-form"
+              onClick={() => setPasswordOpen(false)}
+            >
+              パスワード変更を閉じる
+            </button>
+          </div>
         </form>
-        <DepartmentStaffSection user={user} onError={setErrors} />
-        <p className="auth-page__links">
-          <Link to="/home">ダッシュボードへもどる</Link>
-        </p>
+        <DepartmentStaffSection
+          user={user}
+          buttonClass={shortButtonClass}
+          toggleClass={toggleButtonClass}
+          dashboard={
+            <Link className={shortButtonClass} to="/home">
+              ダッシュボード
+            </Link>
+          }
+        />
       </div>
     </div>
   )

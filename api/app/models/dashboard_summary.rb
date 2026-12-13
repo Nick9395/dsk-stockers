@@ -13,6 +13,7 @@ class DashboardSummary
   def build
     {
       latest: latest_json,
+      shortages: shortages_json,
       contribution: {
         year: selected_year,
         years: years,
@@ -46,6 +47,35 @@ class DashboardSummary
     range = Date.new(selected_year, 1, 1)..Date.new(selected_year, 12, 31)
     @company.movements.where(occurred_on: range).group(:occurred_on).count
             .transform_keys { |day| day.to_date.iso8601 }
+  end
+
+  def shortages_json
+    items = @company.items.active.where.not(reorder_point: nil).order(:name, :id).to_a
+    locations = @company.storage_locations.active.order(:name, :id).to_a
+    return [] if items.empty? || locations.empty?
+
+    added = quantity_sums(%w[inbound warehouse_return])
+    removed = quantity_sums(%w[outbound stock_reduction])
+    items.flat_map do |item|
+      locations.filter_map do |location|
+        quantity = (added[[item.id, location.id]] || 0) - (removed[[item.id, location.id]] || 0)
+        next if quantity >= item.reorder_point
+
+        {
+          item_id: item.id,
+          storage_location_id: location.id,
+          item_name: item.name,
+          storage_location_name: location.name,
+          unit: item.unit,
+          quantity: DecimalText.format(quantity),
+          reorder_point: DecimalText.format(item.reorder_point)
+        }
+      end
+    end
+  end
+
+  def quantity_sums(kinds)
+    @company.movements.where(kind: kinds).group(:item_id, :storage_location_id).sum(:quantity)
   end
 
   def latest_json

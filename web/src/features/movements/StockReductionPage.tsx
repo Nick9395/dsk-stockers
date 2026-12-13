@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Navigate, useParams } from "react-router"
 import { ApiError, api, type CurrentUser, type Movement, type MovementContext, type StorageLocation } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
+import { DateField } from "../forms/DateField"
 import { StepNumber } from "../forms/StepNumber"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
@@ -161,6 +162,16 @@ function ReductionFields({
     }
   }
 
+  function clearForm() {
+    setOccurredOn(today)
+    setLocationId("")
+    setQuantity("")
+    setNote("")
+    setErrors([])
+    dismiss()
+    show("入力を空にしました", "delete")
+  }
+
   return (
     <div className="auth-page">
       <div className="auth-page__panel auth-page__panel--form">
@@ -169,7 +180,7 @@ function ReductionFields({
           <p className="auth-page__meta">{reductionSummary(movement, reason)}</p>
           <label>
             日付
-            <input type="date" max={today} value={occurredOn} onChange={(event) => setOccurredOn(event.target.value)} required />
+            <DateField max={today} value={occurredOn} onChange={setOccurredOn} />
           </label>
           <label>
             保管場所
@@ -195,9 +206,14 @@ function ReductionFields({
             備考（任意）
             <textarea value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
           </label>
-          <button className={recordButtonClass} type="submit" disabled={submitting}>
-            記録する
-          </button>
+          <div className="flex flex-nowrap justify-center gap-3">
+            <button className={recordButtonClass} type="submit" disabled={submitting}>
+              保存
+            </button>
+            <button className={recordButtonClass} type="button" disabled={submitting} onClick={clearForm}>
+              空にする
+            </button>
+          </div>
         </form>
       </div>
     </div>

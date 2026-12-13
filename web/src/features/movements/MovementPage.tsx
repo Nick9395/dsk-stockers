@@ -3,10 +3,13 @@ import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate } from "react-router"
 import { api, type CurrentUser, type Item, type Movement, type MovementContext, type MovementKind, type NamedRecord, type StorageLocation } from "../../lib/api"
+import { formatDisplayDate } from "../../lib/tokyoDate"
 import { ErrorList } from "../auth/LoginPage"
-import { clearMovementDraft, readMovementDraft, writeMovementDraft, type MovementDraft, type MovementLineDraft } from "../masters/draft"
+import { DateField } from "../forms/DateField"
 import { StepNumber } from "../forms/StepNumber"
+import { clearMovementDraft, readMovementDraft, writeMovementDraft, type MovementDraft, type MovementLineDraft } from "../masters/draft"
 import { IncludedPrice } from "../tax/IncludedPrice"
+import { HintTip } from "../shell/HintTip"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { canMaintainMasters, canRecordInbound } from "../users/labels"
@@ -16,6 +19,9 @@ import "../shell/shell.css"
 
 type Line = MovementLineDraft & { key: string }
 type RecordKind = Exclude<MovementKind, "stock_reduction">
+
+const inboundPriceHint = "空欄のときは、物品の税抜単価を使います。"
+const troublePriceHint = "在庫数は変わりません。税抜単価は物品の単価を記録に写します。"
 
 const troubleOptions = [
   { value: "shortage", label: troubleReasonLabel.shortage },
@@ -111,7 +117,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
   const kinds = allowedKinds(user.role)
   const saved = readMovementDraft(user, routeKind)
   const [recordKind, setRecordKind] = useState<RecordKind>(routeKind)
-  usePageHeader(movementKindLabel[recordKind])
+  usePageHeader(movementKindLabel[recordKind], null, recordKind === "trouble" ? troublePriceHint : null)
   const [occurredOn, setOccurredOn] = useState(saved?.occurredOn || today)
   const [staffMemberId, setStaffMemberId] = useState(saved?.staffMemberId ?? "")
   const [supplierName, setSupplierName] = useState(saved?.supplierName ?? "")
@@ -186,6 +192,23 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
     setReduceTo(null)
   }
 
+  function clearForm() {
+    dirty.current = false
+    clearMovementDraft(user, routeKind)
+    setRecordKind(routeKind)
+    setOccurredOn(today)
+    setStaffMemberId("")
+    setSupplierName("")
+    setTroubleReason("")
+    setNote("")
+    setLines([emptyLine()])
+    setErrors([])
+    setWarnings([])
+    setReduceTo(null)
+    dismiss()
+    show("入力を空にしました", "delete")
+  }
+
   function changeKind(next: RecordKind) {
     touch()
     setRecordKind(next)
@@ -226,7 +249,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
             item_id: line.itemId,
             storage_location_id: line.storageLocationId,
             quantity: line.quantity,
-            unit_price: recordKind === "warehouse_return" || recordKind === "trouble" ? undefined : line.unitPrice,
+            unit_price: recordKind === "inbound" ? line.unitPrice : undefined,
             department_id: recordKind === "inbound" ? undefined : recordKind === "trouble" ? line.departmentId : fixedDepartment ? fixedDepartmentId : line.departmentId,
             purpose_id: recordKind === "outbound" ? line.purposeId : undefined,
           })),
@@ -314,15 +337,13 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
               </label>
               <label>
                 日付
-                <input
-                  type="date"
+                <DateField
                   max={today}
                   value={occurredOn}
-                  onChange={(event) => {
+                  onChange={(next) => {
                     touch()
-                    setOccurredOn(event.target.value)
+                    setOccurredOn(next)
                   }}
-                  required
                 />
               </label>
               <label>
@@ -394,7 +415,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
                 <fieldset className="movement-line" key={line.key}>
                   <legend>記録</legend>
                   <label>
-                    物品
+                    物品名
                     <select value={line.itemId} onChange={(event) => updateLine(line.key, { itemId: event.target.value })}>
                       <option value="">選択してください</option>
                       {items.data.items.map((item) => (
@@ -437,7 +458,6 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
                     数量
                     <StepNumber label="数量" value={line.quantity} onChange={(quantity) => updateLine(line.key, { quantity })} />
                   </label>
-                  <p className="auth-page__meta">{troublePriceHint(items.data.items, line.itemId)}</p>
                   {lines.length > 1 ? (
                     <button
                       className="auth-form__secondary"
@@ -468,9 +488,14 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
                 onChange={(patch) => updateLine(lines[0].key, patch)}
               />
             )}
-            <button className={recordButtonClass} type="submit" disabled={submitting || departmentLocked}>
-              記録する
-            </button>
+            <div className="flex flex-nowrap justify-center gap-3">
+              <button className={recordButtonClass} type="submit" disabled={submitting || departmentLocked}>
+                保存
+              </button>
+              <button className={recordButtonClass} type="button" disabled={submitting} onClick={clearForm}>
+                空にする
+              </button>
+            </div>
           </form>
         ) : null}
       </div>
@@ -513,7 +538,7 @@ function StockFields({
     <>
       <div className="movement-pair">
         <label>
-          物品
+          物品名
           <select value={line.itemId} onChange={(event) => onChange({ itemId: event.target.value })}>
             <option value="">選択してください</option>
             {items.map((item) => (
@@ -569,12 +594,7 @@ function StockFields({
           </select>
         </label>
       ) : null}
-      {recordKind === "warehouse_return" ? (
-        <label>
-          数量
-          <StepNumber label="数量" value={line.quantity} onChange={(quantity) => onChange({ quantity })} />
-        </label>
-      ) : (
+      {recordKind === "inbound" ? (
         <>
           <div className="movement-pair">
             <label>
@@ -582,13 +602,20 @@ function StockFields({
               <StepNumber label="数量" value={line.quantity} onChange={(quantity) => onChange({ quantity })} />
             </label>
             <label>
-              税抜単価（任意）
-              <input inputMode="numeric" value={line.unitPrice} onChange={(event) => onChange({ unitPrice: event.target.value })} />
+              <span className="hint-heading">
+                税抜単価（任意）
+                <HintTip text={inboundPriceHint} />
+              </span>
+              <input aria-label="税抜単価（任意）" inputMode="numeric" value={line.unitPrice} onChange={(event) => onChange({ unitPrice: event.target.value })} />
             </label>
           </div>
-          <p className="auth-page__meta">{priceHint(items, line.itemId)}</p>
           <IncludedUnitPrice items={items} line={line} occurredOn={occurredOn} />
         </>
+      ) : (
+        <label>
+          数量
+          <StepNumber label="数量" value={line.quantity} onChange={(quantity) => onChange({ quantity })} />
+        </label>
       )}
     </>
   )
@@ -597,19 +624,6 @@ function StockFields({
 function departmentChoicesFor(user: CurrentUser["user"], departments: NamedRecord[]) {
   if (user.department_ids.length === 0) return departments
   return departments.filter((department) => user.department_ids.includes(department.id))
-}
-
-function troublePriceHint(items: Item[], itemId: string) {
-  const item = items.find((candidate) => String(candidate.id) === itemId)
-  if (!item || item.unit_price === null) return "在庫数は変わりません。税抜単価は物品の単価を記録に写します。"
-  return `在庫数は変わりません。記録する税抜単価は ${item.unit_price.toLocaleString("ja-JP")} 円です。`
-}
-
-function priceHint(items: Item[], itemId: string) {
-  const item = items.find((candidate) => String(candidate.id) === itemId)
-  if (!item) return "空欄のときは、物品の税抜単価を使います。"
-  if (item.unit_price === null) return "この物品の税抜単価は空欄です。空欄のまま記録すると0円になります。"
-  return `空欄のときは、物品の税抜単価 ${item.unit_price.toLocaleString("ja-JP")} 円を使います。`
 }
 
 function IncludedUnitPrice({ items, line, occurredOn }: { items: Item[]; line: Line; occurredOn: string }) {
@@ -627,8 +641,7 @@ function excludedForQuote(items: Item[], line: Line) {
 }
 
 function recentText(row: MovementContext["recent"][number]) {
-  const [year, month, day] = row.occurred_on.split("-")
-  return `${year}年${Number(month)}月${Number(day)}日 ${movementKindLabel[row.kind]} ${row.quantity}${row.unit} 残${row.balance}${row.unit}`
+  return `${formatDisplayDate(row.occurred_on)} ${movementKindLabel[row.kind]} ${row.quantity}${row.unit} 残${row.balance}${row.unit}`
 }
 
 function LineContext({

@@ -6,10 +6,21 @@ class MovementHistory
     new(company, user, params).list
   end
 
+  def self.entry_for(company:, user:, movement:)
+    new(company, user, {}).detail(movement)
+  end
+
   def initialize(company, user, params)
     @company = company
     @user = user
     @params = params
+  end
+
+  def detail(movement)
+    reduced = movement.reducible_reason? ? Movement.reduced_quantities(@company, [movement.id]) : {}
+    counted = movement.kind == "trouble" || movement.storage_location_id.nil? ? [] : [movement]
+    balances = MovementBalance.after_all(@company, counted)
+    movement_entry(movement, reduced, balances).except(:sort_on, :sort_id)
   end
 
   def list

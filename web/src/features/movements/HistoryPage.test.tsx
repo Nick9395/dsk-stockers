@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { formatDisplayDate, todayInTokyo } from "../../lib/tokyoDate"
 import { FlashProvider } from "../shell/flash"
 import { HistoryPage } from "./HistoryPage"
 
@@ -275,7 +276,7 @@ describe("履歴の単価", () => {
     expect(movement?.textContent).toContain("132円")
     expect(deletion?.textContent).not.toContain("円")
     const text = document.body.textContent?.replaceAll("\u200b", "")
-    expect(text).toContain("2026/12/1")
+    expect(text).toContain(formatDisplayDate("2026-12-01"))
     expect(text).not.toContain("2026年12月1日")
   })
 
@@ -330,7 +331,7 @@ describe("履歴の単価", () => {
     expect(headers.map((header) => header.textContent?.replace(/[▲▼]/g, ""))).toEqual([
       "日付",
       "種類",
-      "物品",
+      "物品名",
       "数量",
       "残り",
       "保管場所",
@@ -364,7 +365,7 @@ describe("履歴の単価", () => {
     const deletion = screen.getAllByRole("row").find((row) => row.textContent?.includes("2026") && row.textContent?.includes("削除"))
     await user.click(deletion!)
     const deletionDetail = await screen.findByRole("dialog", { name: "削除の詳細" })
-    expect(detailValue(deletionDetail, "削除日")).toBe("2026/12/2")
+    expect(detailValue(deletionDetail, "削除日")).toBe(formatDisplayDate("2026-12-02"))
     expect(detailValue(deletionDetail, "元の種類")).toBe("出庫")
     expect(detailValue(deletionDetail, "削除した人")).toBe("契約者")
     expect(within(deletionDetail).queryByText("保管場所")).toBeNull()
@@ -444,14 +445,16 @@ describe("履歴の単価", () => {
   })
 
   it("日付は種類の左にあり、指定した日を履歴の条件にする", async () => {
+    const user = userEvent.setup()
     renderPage()
-    const date = await screen.findByLabelText("日付:", { exact: false })
+    const date = await screen.findByRole("button", { name: "日付を選択" })
     const kind = screen.getByRole("combobox", { name: "種類:" })
     expect(date.compareDocumentPosition(kind) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    fireEvent.change(date, { target: { value: "2026-09-01" } })
+    await user.click(date)
+    await user.click(screen.getByRole("button", { name: "今日" }))
     await waitFor(() => {
-      expect(api.mock.calls.some((call) => String(call[0]).includes("occurred_on=2026-09-01"))).toBe(true)
+      expect(api.mock.calls.some((call) => String(call[0]).includes(`occurred_on=${todayInTokyo()}`))).toBe(true)
     })
   })
 
@@ -478,11 +481,13 @@ describe("履歴の単価", () => {
     renderPage()
     expect(await screen.findByText("記録がまだありません")).toBeTruthy()
 
-    fireEvent.change(screen.getByLabelText("日付:", { exact: false }), { target: { value: "2026-09-01" } })
+    await user.click(screen.getByRole("button", { name: "日付を選択" }))
+    await user.click(screen.getByRole("button", { name: "今日" }))
     expect(await screen.findByText("該当する記録がありません")).toBeTruthy()
     expect(screen.queryByText("記録がまだありません")).toBeNull()
 
-    fireEvent.change(screen.getByLabelText("日付:", { exact: false }), { target: { value: "" } })
+    await user.click(screen.getByRole("button", { name: formatDisplayDate(todayInTokyo()) }))
+    await user.click(screen.getByRole("button", { name: "指定しない" }))
     expect(await screen.findByText("記録がまだありません")).toBeTruthy()
     await user.selectOptions(screen.getByRole("combobox", { name: "種類:" }), "inbound")
     expect(await screen.findByText("該当する記録がありません")).toBeTruthy()
@@ -493,6 +498,6 @@ describe("履歴の単価", () => {
     await waitFor(() => {
       expect(api.mock.calls.some((call) => String(call[0]).includes("occurred_on=2026-08-20"))).toBe(true)
     })
-    expect((screen.getByLabelText("日付:", { exact: false }) as HTMLInputElement).value).toBe("2026-08-20")
+    expect(screen.getByRole("button", { name: formatDisplayDate("2026-08-20") }).textContent).toBe(formatDisplayDate("2026-08-20"))
   })
 })

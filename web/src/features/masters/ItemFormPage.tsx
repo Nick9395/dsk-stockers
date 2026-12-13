@@ -1,7 +1,7 @@
 import type { FormEvent } from "react"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import { api, type CurrentUser, type Item, type TaxRateNameGroup } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
 import {
@@ -18,6 +18,7 @@ import { IncludedPrice } from "../tax/IncludedPrice"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { kindLabel } from "./labels"
+import { MasterBackButton, MasterFormActions } from "./MasterActions"
 import { MasterFrame } from "./MasterFrame"
 
 export function ItemFormPage() {
@@ -51,7 +52,7 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
   const { show, dismiss } = useFlash()
   const dirty = useRef(false)
   const path = isNew ? "/items/new" : `/items/${itemId}`
-  usePageHeader(isNew ? "物品を登録" : "物品を変更")
+  usePageHeader(isNew ? "登録" : "物品を変更")
 
   useEffect(() => {
     if (hydrated) return
@@ -93,9 +94,7 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
       <div className="auth-page">
         <div className="auth-page__panel">
           <p className="auth-page__lead">物品が見つかりません。</p>
-          <p className="auth-page__links">
-            <Link to="/items">物品へもどる</Link>
-          </p>
+          <MasterBackButton to="/items" />
         </div>
       </div>
     )
@@ -150,7 +149,7 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
         <form className="auth-form" onSubmit={submit}>
           <ErrorList errors={errors} />
           <label>
-            名称
+            物品名
             <input value={values.name} onChange={(event) => change("name", event.target.value)} required />
           </label>
           <label>
@@ -204,18 +203,14 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
             備考（空欄可）
             <textarea value={values.note} onChange={(event) => change("note", event.target.value)} />
           </label>
-          <button className="auth-form__submit" type="submit" disabled={submitting}>
-            保存
-          </button>
+          <MasterFormActions
+            submitLabel={isNew ? "登録" : "保存"}
+            backTo="/items"
+            submitting={submitting}
+            deleteLabel={isNew ? undefined : "削除"}
+            onDelete={isNew ? undefined : () => void remove()}
+          />
         </form>
-        {isNew ? null : (
-          <button className="auth-form__secondary" type="button" onClick={() => void remove()} disabled={submitting}>
-            この物品を削除
-          </button>
-        )}
-        <p className="auth-page__links">
-          <Link to="/items">物品へもどる</Link>
-        </p>
       </div>
     </div>
   )

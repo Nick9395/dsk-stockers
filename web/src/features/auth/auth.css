@@ -14,6 +14,10 @@
   width: min(100%, 360px);
 }
 
+.auth-page__panel--settings {
+  width: min(100%, 448px);
+}
+
 .auth-page__panel--wide {
   width: min(100%, 640px);
 }
@@ -105,7 +109,6 @@
   display: flex;
   flex-direction: column;
   width: 32px;
-  border-left: 1px solid #111;
 }
 
 .step-number__chevron {
@@ -136,10 +139,6 @@
   background: #fff;
   color: #111;
   cursor: pointer;
-}
-
-.step-number__buttons button + button {
-  border-top: 1px solid #111;
 }
 
 .step-number__buttons button:hover {
@@ -185,6 +184,27 @@
     color: #111;
     text-decoration: none;
   }
+
+  .master-table tbody tr {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .master-table tbody tr:hover td {
+    background: #f3f3f3;
+  }
+
+  .master-table tbody tr:focus-within {
+    outline: 2px solid #111;
+    outline-offset: -2px;
+  }
+
+  /* 名称リンクの当たり判定を、その行全体に広げる */
+  .master-table tbody a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
 }
 
 .auth-form__secondary {
@@ -221,6 +241,82 @@
 
 .auth-page__panel > .auth-form__secondary {
   margin-top: 16px;
+}
+
+.master-form-actions-frame {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.master-form-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+  gap: 16px;
+}
+
+.master-form-actions__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 100%;
+}
+
+.master-form-actions__delete {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  min-width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid #111;
+  background: #111;
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.master-form-actions__delete:hover {
+  border-color: #333;
+  background: #333;
+  color: #fff;
+}
+
+.master-form-actions__delete:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.master-form-actions__delete:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 3px;
+}
+
+@container (max-width: 331px) {
+  .master-form-actions,
+  .master-form-actions__row {
+    width: 10rem;
+  }
+
+  .master-form-actions__row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .master-form-actions__delete {
+    white-space: normal;
+    text-align: center;
+  }
 }
 
 a.auth-form__submit {
@@ -301,18 +397,71 @@ a.auth-form__submit {
   list-style: none;
 }
 
-.account-list a {
+.account-list a,
+.master-cards > li > button {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  width: 100%;
   padding: 16px 0;
+  border: 0;
   border-top: 1px solid #cfcfcf;
+  background: transparent;
+  color: #111;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.account-list li:last-child a,
+.master-cards > li:last-child > button {
+  border-bottom: 1px solid #cfcfcf;
+}
+
+.master-cards > li > button:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: -2px;
+}
+
+.tax-rate-table {
+  width: 100%;
+  margin-top: 28px;
+  border-collapse: collapse;
+}
+
+.tax-rate-table th,
+.tax-rate-table td {
+  padding: 12px 8px;
+  border-bottom: 1px solid #cfcfcf;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.tax-rate-table a {
   color: #111;
   text-decoration: none;
 }
 
-.account-list li:last-child a {
-  border-bottom: 1px solid #cfcfcf;
+.tax-rate-table tbody tr {
+  position: relative;
+  cursor: pointer;
+}
+
+.tax-rate-table tbody tr:hover td {
+  background: #f3f3f3;
+}
+
+.tax-rate-table tbody tr:focus-within {
+  outline: 2px solid #111;
+  outline-offset: -2px;
+}
+
+.tax-rate-table tbody a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .account-list span,
@@ -362,7 +511,16 @@ a.auth-form__submit {
   margin: 16px auto 0;
 }
 
-.account-directory__title,
+.account-directory__title {
+  display: block;
+  margin: 28px 0 0;
+  padding-top: 28px;
+  border-top: 1px solid #cfcfcf;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 .account-directory__head,
 .account-directory__wide {
   display: none;
@@ -378,34 +536,6 @@ a.auth-form__submit {
   font-weight: 700;
 }
 
-.account-issue-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: fit-content;
-  min-height: 48px;
-  margin: 28px auto 0;
-  padding: 0 16px;
-  border: 1px solid #111;
-  background: #111;
-  color: #fff;
-  font: inherit;
-  font-size: 1rem;
-  cursor: pointer;
-}
-
-.account-issue-toggle:hover {
-  border-color: #333;
-  background: #333;
-  color: #fff;
-}
-
-.account-issue-toggle:focus-visible {
-  outline: 2px solid #111;
-  outline-offset: 3px;
-}
-
 .account-issue {
   display: none;
   margin-top: 16px;
@@ -419,25 +549,6 @@ a.auth-form__submit {
 
 .account-issue__heading {
   scroll-margin-top: 48px;
-}
-
-.account-issue__actions {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}
-
-.account-issue__actions .auth-form__submit {
-  box-sizing: border-box;
-  width: auto;
-  flex: 0 0 auto;
-  padding: 0 16px;
-}
-
-a.account-issue__dashboard {
-  display: inline-flex;
 }
 
 .account-issued-password {
@@ -486,14 +597,6 @@ a.account-issue__dashboard {
   .account-login-link__copy {
     align-self: auto;
     margin-top: 0;
-  }
-
-  .account-directory__title {
-    display: block;
-    margin: 28px 0 0;
-    font-size: 1rem;
-    font-weight: 600;
-    text-align: center;
   }
 
   .account-directory {

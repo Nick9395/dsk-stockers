@@ -15,7 +15,9 @@ import { NameFormPage } from "./features/masters/NameFormPage"
 import { NameListPage } from "./features/masters/NameListPage"
 import { departmentMaster, purposeMaster, staffMaster } from "./features/masters/nameMasters"
 import { HistoryPage } from "./features/movements/HistoryPage"
+import { StocksPage } from "./features/movements/StocksPage"
 import { StockReductionPage } from "./features/movements/StockReductionPage"
+import { TaxRateFormPage } from "./features/tax/TaxRateFormPage"
 import { TaxRatesPage } from "./features/tax/TaxRatesPage"
 import { MovementPage } from "./features/movements/MovementPage"
 import { AppShell } from "./features/shell/AppShell"
@@ -40,6 +42,7 @@ export default function App() {
           <Route path="/home" element={<HomePage />} />
           <Route path="/inbound" element={<MovementPage kind="inbound" />} />
           <Route path="/outbound" element={<MovementPage kind="outbound" />} />
+          <Route path="/stocks" element={<StocksPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/movements/:movementId/reduce" element={<StockReductionPage />} />
           <Route path="/masters" element={<MastersPage />} />
@@ -61,6 +64,7 @@ export default function App() {
           <Route path="/staff-members/new" element={<NameFormPage master={staffMaster} />} />
           <Route path="/staff-members/:recordId" element={<NameFormPage master={staffMaster} />} />
           <Route path="/tax-rates" element={<TaxRatesPage />} />
+          <Route path="/tax-rates/:rateId" element={<TaxRateFormPage />} />
           <Route path="/account" element={<ProfilePage />} />
         </Route>
       </Routes>

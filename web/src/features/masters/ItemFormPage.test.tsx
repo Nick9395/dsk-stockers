@@ -79,14 +79,14 @@ describe("物品の税抜単価", () => {
   it("選んだ税率名と税抜単価を送り、税込単価はサーバーの見積もりを表示する", async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole("button", { name: "保存" })
+    await screen.findByRole("button", { name: "登録" })
 
-    await user.type(screen.getByRole("textbox", { name: "名称" }), "手袋")
+    await user.type(screen.getByRole("textbox", { name: "物品名" }), "手袋")
     await user.type(screen.getByRole("textbox", { name: "単位" }), "箱")
     await user.selectOptions(screen.getByRole("combobox", { name: "税区分" }), "7")
     await user.type(screen.getByRole("textbox", { name: "税抜単価（空欄可）" }), "120")
     expect(await screen.findByText("単価（税込）は 132 円です。")).toBeTruthy()
-    await user.click(screen.getByRole("button", { name: "保存" }))
+    await user.click(screen.getByRole("button", { name: "登録" }))
 
     expect(api).toHaveBeenCalledWith(
       "/items",

@@ -28,6 +28,16 @@ export function OutboundIcon() {
   )
 }
 
+export function StockIcon() {
+  return (
+    <Icon>
+      <path d="M4 8h16v12H4z" />
+      <path d="M4 14h16" />
+      <path d="M12 8v12" />
+    </Icon>
+  )
+}
+
 export function HistoryIcon() {
   return (
     <Icon>
