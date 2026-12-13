@@ -15,6 +15,7 @@ class Api::MovementsController < ApplicationController
       outbound: outbound.map { |movement| movement_json(movement) },
       trouble: trouble.map { |movement| movement_json(movement, reduced) },
       latest: summary[:latest],
+      shortages: summary[:shortages],
       contribution: summary[:contribution]
     }
   end
@@ -46,12 +47,15 @@ class Api::MovementsController < ApplicationController
   end
 
   def show
-    movement = current_user.company.movements.includes(:item, :storage_location, :department, :purpose, :staff_member).find_by(id: params[:id])
+    movement = current_user.company.movements.includes(:item, :storage_location, :department, :purpose, :staff_member, :recorded_by).find_by(id: params[:id])
     if movement.nil?
       return render_errors(["記録が見つかりません"], status: :not_found)
     end
 
-    render json: { movement: movement_json(movement) }
+    render json: {
+      movement: movement_json(movement),
+      entry: MovementHistory.entry_for(company: current_user.company, user: current_user, movement: movement)
+    }
   end
 
   def create

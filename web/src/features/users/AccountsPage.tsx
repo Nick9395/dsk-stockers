@@ -8,6 +8,7 @@ import { ErrorList } from "../auth/LoginPage"
 import { reportActionError, useFlash } from "../shell/flash"
 import { HintTip } from "../shell/HintTip"
 import { usePageHeader } from "../shell/pageHeader"
+import { shortButtonClass, toggleButtonClass } from "./actionButtons"
 import { roleLabel } from "./labels"
 import "../auth/auth.css"
 
@@ -46,19 +47,19 @@ export function AccountsPage() {
   useEffect(() => {
     if (!formOpen) return
     const heading = document.getElementById("account-issue-title")
-    const form = document.getElementById("account-issue-form")
-    if (!heading || !form) return
+    const end = document.getElementById("account-page-end")
+    if (!heading || !end) return
     const frame = window.requestAnimationFrame(() => {
       const headerHeight = 48
       const headingTop = heading.getBoundingClientRect().top + window.scrollY
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight
       const shortfall = Math.ceil(headingTop - headerHeight - maxScroll)
-      if (shortfall > 0) form.style.marginBottom = `${shortfall}px`
+      if (shortfall > 0) end.style.marginBottom = `${shortfall}px`
       if (typeof heading.scrollIntoView === "function") heading.scrollIntoView({ block: "start" })
     })
     return () => {
       window.cancelAnimationFrame(frame)
-      form.style.marginBottom = ""
+      end.style.marginBottom = ""
     }
   }, [formOpen])
 
@@ -163,15 +164,19 @@ export function AccountsPage() {
                 </li>
               ))}
             </ul>
-            <button
-              className="account-issue-toggle"
-              type="button"
-              aria-expanded={formOpen}
-              aria-controls="account-issue-form"
-              onClick={() => setFormOpen((open) => !open)}
-            >
-              {formOpen ? "入力フォームを閉じる" : "＋ アカウントを発行"}
-            </button>
+            {formOpen ? null : (
+              <div className="mt-7 flex justify-center">
+                <button
+                  className={toggleButtonClass}
+                  type="button"
+                  aria-expanded={false}
+                  aria-controls="account-issue-form"
+                  onClick={() => setFormOpen(true)}
+                >
+                  ＋ アカウント発行
+                </button>
+              </div>
+            )}
             <form
               id="account-issue-form"
               className={formOpen ? "auth-form account-issue is-open" : "auth-form account-issue"}
@@ -179,7 +184,7 @@ export function AccountsPage() {
               onSubmit={submit}
             >
               <h2 id="account-issue-title" className="auth-form__heading account-issue__heading">
-                アカウントを発行
+                アカウント発行
               </h2>
               <ErrorList errors={errors} />
               <label>
@@ -222,15 +227,26 @@ export function AccountsPage() {
                   required
                 />
               </label>
-              <div className="account-issue__actions">
-                <button className="auth-form__submit" type="submit" disabled={submitting}>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button className={shortButtonClass} type="submit" disabled={submitting}>
                   発行する
                 </button>
-                <Link className="auth-form__submit account-issue__dashboard" to="/home">
-                  ダッシュボード
-                </Link>
+                <button
+                  className={toggleButtonClass}
+                  type="button"
+                  aria-expanded={true}
+                  aria-controls="account-issue-form"
+                  onClick={() => setFormOpen(false)}
+                >
+                  アカウント発行を閉じる
+                </button>
               </div>
             </form>
+            <div id="account-page-end" className="mt-7 flex justify-center">
+              <Link className={shortButtonClass} to="/home">
+                ダッシュボード
+              </Link>
+            </div>
           </>
         )}
       </div>

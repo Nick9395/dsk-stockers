@@ -134,7 +134,7 @@ class MovementEntry
   def build_line(line, kind)
     item = @company.items.active.find_by(id: line[:item_id])
     location = @company.storage_locations.active.find_by(id: line[:storage_location_id])
-    @errors << "物品を選択してください" if item.nil?
+    @errors << "物品名を選択してください" if item.nil?
     @errors << "保管場所を選択してください" if location.nil?
     quantity = parse_quantity(line[:quantity])
     excluded_price = parse_price(line[:unit_price], item) if item && kind != "warehouse_return"

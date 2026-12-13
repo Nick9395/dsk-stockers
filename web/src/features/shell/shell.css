@@ -59,6 +59,8 @@
 
 .history-filter {
   display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   max-width: 100%;
@@ -66,41 +68,43 @@
 }
 
 .history-filter__name {
-  flex: 0 0 auto;
+  /* 最長の「保管場所:」に合わせ、欄の左端を揃える。 */
+  flex: 0 0 5.5em;
+  width: 5.5em;
+  text-align: right;
   white-space: nowrap;
 }
 
 .history-filter__field {
-  display: inline-grid;
-  grid-template-columns: minmax(0, max-content);
+  flex: 0 1 200px;
+  width: 200px;
   min-width: 0;
-  max-width: 100%;
-}
-
-.history-filter__field > select,
-.history-filter__field > input,
-.history-filter__size {
-  grid-area: 1 / 1;
-}
-
-.history-filter__size {
-  visibility: hidden;
-  white-space: nowrap;
-  padding: 0 1.6em 0 0.4em;
-  border: 1px solid transparent;
 }
 
 .history-filters select,
 .history-filters input[type="date"] {
-  /* 幅0にして、見えない文字幅だけが欄の幅を決める。長い選択肢ではみ出した分は省略する。 */
-  width: 0;
-  min-width: 100%;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid #111;
   background: #fff;
   color: #111;
   font: inherit;
   cursor: pointer;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-filters select {
+  appearance: none;
+  padding: 0 1.6em 0 0.4em;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%23111' stroke-width='1.5' d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.45em center;
+  background-size: 12px 8px;
 }
 
 .history-table .history-sort-button {
@@ -224,6 +228,7 @@ button.history-card__body:focus-visible {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  width: calc(3em + 18px);
   min-height: 32px;
   padding: 4px 8px;
   border: 1px solid #111;
@@ -370,14 +375,16 @@ button.history-card__body:focus-visible {
 
 .history-detail__close {
   display: flex;
+  align-items: center;
+  justify-content: center;
   width: fit-content;
-  min-height: 48px;
   margin: 24px auto 0;
-  padding: 0 16px;
+  padding: 8px 16px;
   border: 1px solid #111;
   background: #111;
   color: #fff;
   font: inherit;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -557,29 +564,6 @@ button.history-card__body:focus-visible {
     gap: 12px 16px;
   }
 
-  .history-filter {
-    display: inline-flex;
-    flex: 0 1 auto;
-    width: auto;
-    max-width: none;
-  }
-
-  .history-filter__field {
-    display: contents;
-  }
-
-  .history-filter__size {
-    display: none;
-  }
-
-  .history-filters select,
-  .history-filters input[type="date"] {
-    flex: 0 0 auto;
-    width: auto;
-    min-width: auto;
-    max-width: none;
-  }
-
   .history-panel.auth-page__panel--wide {
     width: 100%;
   }
@@ -607,6 +591,27 @@ button.history-card__body:focus-visible {
   .history-col-actions { width: 11%; }
 }
 
+.dashboard-shortage {
+  margin: 0 0 28px;
+}
+
+.dashboard-shortage__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-shortage__line {
+  color: #cc0000;
+  line-height: 1.7;
+}
+
+.dashboard-shortage__empty {
+  margin: 0;
+  color: #111;
+  line-height: 1.7;
+}
+
 .dashboard-heading {
   margin: 0 0 12px;
   font-size: 1rem;
@@ -623,6 +628,90 @@ button.history-card__body:focus-visible {
   display: none;
   padding: 4px 8px 8px;
   overflow-x: auto;
+}
+
+.stock-cards {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stock-cards > li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.stock-cards > li.is-group-start {
+  padding-top: 12px;
+}
+
+.stock-cards > li.is-group-end {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #111;
+}
+
+.stock-card__name,
+.stock-card__row {
+  margin: 0;
+  min-width: 0;
+}
+
+.stock-card__name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stock-card__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.stock-card__place,
+.stock-card__amount {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stock-card__amount--point {
+  text-align: right;
+}
+
+.stock-table {
+  display: none;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.stock-table th,
+.stock-table td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.stock-table th {
+  border-bottom: 1px solid #111;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stock-table tr.is-group-start td {
+  border-top: 1px solid #111;
+}
+
+.stock-table td:nth-child(3),
+.stock-table td:nth-child(4) {
+  white-space: nowrap;
 }
 
 .dashboard-table {
@@ -642,6 +731,19 @@ button.history-card__body:focus-visible {
   border-bottom: 1px solid #111;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.dashboard-table tbody tr {
+  cursor: pointer;
+}
+
+.dashboard-table tbody tr:hover td {
+  background: #f3f3f3;
+}
+
+.dashboard-table tbody tr:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: -2px;
 }
 
 .dashboard-table td:nth-child(1),
@@ -879,6 +981,18 @@ a.contribute__cell:focus-visible {
 }
 
 @media (min-width: 800px) {
+  .stock-cards {
+    display: none;
+  }
+
+  .stock-table {
+    display: table;
+  }
+
+  .stock-panel.auth-page__panel--wide {
+    width: 100%;
+  }
+
   .dashboard-empty {
     display: none;
   }
@@ -903,4 +1017,196 @@ a.contribute__cell:focus-visible {
     flex-direction: column;
     flex-wrap: nowrap;
   }
+}
+
+.date-field {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.date-field__button {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #111;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.date-field__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date-field__icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 15px;
+  fill: currentColor;
+}
+
+.date-field__button:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+}
+
+.date-calendar {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 16px));
+  padding: 10px 8px;
+  border: 1px solid #111;
+  background: #fff;
+}
+
+.date-calendar__nav {
+  display: grid;
+  grid-template-columns: 28px 28px minmax(0, 1fr) 28px 28px;
+  align-items: center;
+  gap: 2px;
+}
+
+.date-calendar__nav > button {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #111;
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.date-calendar__nav > button:hover {
+  background: #f3f3f3;
+}
+
+.date-calendar__title {
+  margin: 0;
+  overflow: hidden;
+  color: #111;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date-calendar__weekdays,
+.date-calendar__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.date-calendar__grid {
+  grid-template-rows: repeat(6, 36px);
+}
+
+.date-calendar__weekday,
+.date-calendar__day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #111;
+  font-size: 0.875rem;
+}
+
+.date-calendar__weekday.is-sunday,
+.date-calendar__day.is-sunday {
+  color: #cc0000;
+}
+
+.date-calendar__weekday.is-saturday,
+.date-calendar__day.is-saturday {
+  color: #0053fa;
+}
+
+.date-calendar__day {
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.date-calendar__day.is-outside {
+  color: #b5b5b5;
+}
+
+.date-calendar__day.is-outside.is-sunday {
+  color: #e4b4b4;
+}
+
+.date-calendar__day.is-outside.is-saturday {
+  color: #b9c9f2;
+}
+
+.date-calendar__day.is-today:not(.is-selected) {
+  box-shadow: inset 0 0 0 1px #111;
+}
+
+.date-calendar__day:hover:not(:disabled):not(.is-selected) {
+  background: #f3f3f3;
+}
+
+.date-calendar__day:disabled {
+  color: #d4d4d4;
+  cursor: default;
+}
+
+.date-calendar__day.is-selected {
+  background: #111;
+  color: #fff;
+}
+
+.date-calendar__day:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: -2px;
+}
+
+.date-calendar__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.date-calendar__actions button {
+  flex: 1;
+  height: 40px;
+  padding: 0 4px;
+  border: 1px solid #111;
+  background: #111;
+  color: #fff;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.date-calendar__actions button:disabled {
+  border-color: #d4d4d4;
+  background: #f3f3f3;
+  color: #9a9a9a;
+  cursor: default;
+}
+
+.history-filters .date-field__button {
+  min-height: 0;
+  height: 40px;
+  padding: 0 8px;
+  font-size: inherit;
 }

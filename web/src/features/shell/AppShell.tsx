@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, api, type CurrentUser } from "../../lib/api"
 import { clearDrafts } from "../masters/draft"
 import { useFlash } from "./flash"
+import { HintTip } from "./HintTip"
 import { PageHeaderProvider, usePageHeaderState } from "./pageHeader"
 import { workLinks } from "./workLinks"
 import "../auth/auth.css"
@@ -141,8 +142,15 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
         </div>
         {header.title ? (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-            <div className="flex max-w-[70%] items-baseline gap-3 bg-white px-2">
-              <h1 className="truncate text-base font-semibold tracking-wide text-heading">{header.title}</h1>
+            <div className="flex max-w-[70%] items-center gap-3 bg-white px-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h1 className="truncate text-base font-semibold tracking-wide text-heading">{header.title}</h1>
+                {header.hint ? (
+                  <span className="pointer-events-auto shrink-0">
+                    <HintTip text={header.hint} />
+                  </span>
+                ) : null}
+              </div>
               {header.count ? <p className="shrink-0 text-base text-heading">{header.count}</p> : null}
             </div>
           </div>

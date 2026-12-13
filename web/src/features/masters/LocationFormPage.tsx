@@ -1,12 +1,13 @@
 import type { FormEvent } from "react"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import { api, type CurrentUser, type StorageLocation } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
 import { clearLocationDraft, readLocationDraft, writeLocationDraft } from "./draft"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
+import { MasterBackButton, MasterFormActions } from "./MasterActions"
 import { MasterFrame } from "./MasterFrame"
 
 export function LocationFormPage() {
@@ -20,7 +21,7 @@ export function LocationFormPage() {
 function LocationForm({ user }: { user: CurrentUser["user"] }) {
   const { locationId } = useParams()
   const isNew = locationId === undefined
-  usePageHeader(isNew ? "保管場所を登録" : "保管場所を変更")
+  usePageHeader(isNew ? "登録" : "保管場所を変更")
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const existing = useQuery({
@@ -74,9 +75,7 @@ function LocationForm({ user }: { user: CurrentUser["user"] }) {
       <div className="auth-page">
         <div className="auth-page__panel">
           <p className="auth-page__lead">保管場所が見つかりません。</p>
-          <p className="auth-page__links">
-            <Link to="/storage-locations">保管場所へもどる</Link>
-          </p>
+          <MasterBackButton to="/storage-locations" />
         </div>
       </div>
     )
@@ -136,18 +135,14 @@ function LocationForm({ user }: { user: CurrentUser["user"] }) {
               required
             />
           </label>
-          <button className="auth-form__submit" type="submit" disabled={submitting}>
-            保存
-          </button>
+          <MasterFormActions
+            submitLabel={isNew ? "登録" : "保存"}
+            backTo="/storage-locations"
+            submitting={submitting}
+            deleteLabel={isNew ? undefined : "削除"}
+            onDelete={isNew ? undefined : () => void remove()}
+          />
         </form>
-        {isNew ? null : (
-          <button className="auth-form__secondary" type="button" onClick={() => void remove()} disabled={submitting}>
-            この保管場所を削除
-          </button>
-        )}
-        <p className="auth-page__links">
-          <Link to="/storage-locations">保管場所へもどる</Link>
-        </p>
       </div>
     </div>
   )

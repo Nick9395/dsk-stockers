@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate, useSearchParams } from "react-router"
 import { api, type CurrentUser, type HistoryEntry, type NamedRecord } from "../../lib/api"
+import { formatDisplayDate } from "../../lib/tokyoDate"
+import { DateField } from "../forms/DateField"
 import { ErrorList } from "../auth/LoginPage"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { canRecordInbound } from "../users/labels"
-import { movementKindLabel, troubleReasonLabel } from "./labels"
+import { HistoryDetail, formatCardDate, historyKey, kindText, moneyText, quantityText } from "./HistoryDetail"
+import { movementKindLabel } from "./labels"
 import "../auth/auth.css"
 import "../shell/shell.css"
 
@@ -36,87 +39,10 @@ function sortButtonClass(active: boolean) {
   return active ? "history-sort-button is-sorted" : "history-sort-button"
 }
 
-function kindText(entry: HistoryEntry) {
-  if (entry.entry_type === "deletion" || entry.kind === "deletion") return "削除"
-  const name = movementKindLabel[entry.kind]
-  if (!entry.trouble_reason) return name
-  return `${name}（${troubleReasonLabel[entry.trouble_reason]}）`
-}
-
-function formatDate(value: string) {
-  const [year, month, day] = value.split("-")
-  return `${year}/\u200b${Number(month)}/\u200b${Number(day)}`
-}
-
-function formatCardDate(value: string) {
-  const [year, month, day] = value.split("-")
-  return `${year}/${Number(month)}/${Number(day)}`
-}
-
 function cardKindText(entry: HistoryEntry) {
   if (entry.entry_type === "deletion" || entry.kind === "deletion") return "削除"
   if (entry.kind === "trouble") return "トラブル"
   return movementKindLabel[entry.kind]
-}
-
-function historyKey(entry: HistoryEntry) {
-  return `${entry.entry_type}-${entry.id}`
-}
-
-function quantityText(entry: HistoryEntry) {
-  return `${entry.quantity}${entry.unit}`
-}
-
-function moneyText(value: number | null) {
-  if (value === null) return ""
-  return `${value.toLocaleString("ja-JP")}円`
-}
-
-// その種類で記録しない項目は出さない。記録できるのに空の項目はラベルだけ残す。
-function detailRows(entry: HistoryEntry) {
-  if (entry.entry_type === "deletion" || entry.kind === "deletion") {
-    const original = entry.deleted_kind ? movementKindLabel[entry.deleted_kind] : ""
-    return [
-      { label: "削除日", value: formatCardDate(entry.occurred_on) },
-      { label: "元の種類", value: original },
-      { label: "物品", value: entry.item_name },
-      { label: "数量", value: quantityText(entry) },
-      { label: "削除した人", value: entry.deleted_by_name ?? "" },
-    ]
-  }
-
-  const rows = [
-    { label: "日付", value: formatCardDate(entry.occurred_on) },
-    { label: "種類", value: kindText(entry) },
-    { label: "物品", value: entry.item_name },
-    { label: "数量", value: quantityText(entry) },
-  ]
-  if (entry.kind !== "trouble") {
-    rows.push({ label: "残り", value: entry.balance === null ? "" : `${entry.balance}${entry.unit}` })
-  }
-  rows.push({ label: "保管場所", value: entry.storage_location_name ?? "" })
-  if (entry.kind === "outbound" || entry.kind === "warehouse_return" || entry.kind === "trouble") {
-    rows.push({ label: "部署", value: entry.department_name ?? "" })
-  }
-  if (entry.kind === "outbound") rows.push({ label: "用途", value: entry.purpose_name ?? "" })
-  if (entry.kind !== "stock_reduction") rows.push({ label: "職員", value: entry.staff_member_name ?? "" })
-  if (entry.kind === "inbound" || entry.kind === "trouble") rows.push({ label: "仕入先", value: entry.supplier_name ?? "" })
-  if (entry.kind === "trouble" || entry.kind === "stock_reduction") rows.push({ label: "備考", value: entry.note ?? "" })
-  if (entry.kind === "inbound" || entry.kind === "outbound" || entry.kind === "warehouse_return") {
-    rows.push(
-      { label: "単価", value: moneyText(entry.unit_price) },
-      { label: "税区分", value: entry.tax_category ?? "" },
-      { label: "税率", value: entry.tax_rate === null ? "" : `${entry.tax_rate}%` },
-      { label: "税抜金額", value: moneyText(entry.tax_excluded_amount) },
-      { label: "消費税", value: moneyText(entry.tax_amount) },
-      { label: "税込金額", value: moneyText(entry.tax_included_amount) },
-    )
-  }
-  if (entry.kind === "trouble" && (entry.trouble_reason === "defect" || entry.trouble_reason === "wrong_delivery")) {
-    rows.push({ label: "減らした数量", value: entry.reduced_quantity === null ? "" : `${entry.reduced_quantity}${entry.unit}` })
-  }
-  rows.push({ label: "記録した人", value: entry.recorded_by_name ?? "" })
-  return rows
 }
 
 export function HistoryPage() {
@@ -243,10 +169,10 @@ function HistoryTable({ role }: { role: CurrentUser["user"]["role"] }) {
       <div className="auth-page__panel auth-page__panel--wide history-panel">
         <ErrorList errors={errors} />
         <div className="history-filters">
-          <HistoryFilter name="日付:" valueText="0000/00/00">
-            <input type="date" value={occurredOn} onChange={(event) => changeOccurredOn(event.target.value)} />
+          <HistoryFilter name="日付:">
+            <DateField allowEmpty value={occurredOn} onChange={changeOccurredOn} />
           </HistoryFilter>
-          <HistoryFilter name="種類:" valueText={choiceText(kindChoices(canSeeDeletions), kind)}>
+          <HistoryFilter name="種類:">
             <select value={kind} onChange={(event) => setKind(event.target.value)}>
               {kindChoices(canSeeDeletions).map((choice) => (
                 <option key={choice.value} value={choice.value}>
@@ -255,7 +181,7 @@ function HistoryTable({ role }: { role: CurrentUser["user"]["role"] }) {
               ))}
             </select>
           </HistoryFilter>
-          <HistoryFilter name="部署:" valueText={choiceText(namedChoices(departments.data?.departments), departmentId)}>
+          <HistoryFilter name="部署:">
             <select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
               <option value="">すべて</option>
               {departments.data?.departments.map((department) => (
@@ -265,7 +191,7 @@ function HistoryTable({ role }: { role: CurrentUser["user"]["role"] }) {
               ))}
             </select>
           </HistoryFilter>
-          <HistoryFilter name="保管場所:" valueText={choiceText(namedChoices(locations.data?.storage_locations), locationId)}>
+          <HistoryFilter name="保管場所:">
             <select value={locationId} onChange={(event) => setLocationId(event.target.value)}>
               <option value="">すべて</option>
               {locations.data?.storage_locations.map((location) => (
@@ -298,7 +224,7 @@ function HistoryTable({ role }: { role: CurrentUser["user"]["role"] }) {
                 <tr>
                   <SortHeader column={sortColumns[0]} sort={sort} direction={direction} onSort={toggleSort} />
                   <th>種類</th>
-                  <th>物品</th>
+                  <th>物品名</th>
                   <SortHeader column={sortColumns[1]} sort={sort} direction={direction} onSort={toggleSort} />
                   <SortHeader column={sortColumns[3]} sort={sort} direction={direction} onSort={toggleSort} />
                   <th>保管場所</th>
@@ -318,7 +244,7 @@ function HistoryTable({ role }: { role: CurrentUser["user"]["role"] }) {
                     onClick={(event) => openFromRow(event, entry)}
                     onKeyDown={(event) => openFromKey(event, entry)}
                   >
-                    <td>{formatDate(entry.occurred_on)}</td>
+                    <td>{formatDisplayDate(entry.occurred_on)}</td>
                     <td>{kindText(entry)}</td>
                     <td>{entry.item_name}</td>
                     <td>{quantityText(entry)}</td>
@@ -363,56 +289,6 @@ function HistoryTable({ role }: { role: CurrentUser["user"]["role"] }) {
         </p>
       </div>
       {selected ? <HistoryDetail entry={selected} onClose={closeDetail} /> : null}
-    </div>
-  )
-}
-
-function HistoryDetail({ entry, onClose }: { entry: HistoryEntry; onClose: () => void }) {
-  const closeRef = useRef<HTMLButtonElement>(null)
-  const title = entry.entry_type === "deletion" ? "削除の詳細" : "記録の詳細"
-  const rows = detailRows(entry)
-  const key = historyKey(entry)
-
-  useEffect(() => {
-    closeRef.current?.focus()
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-    document.addEventListener("keydown", onKey)
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-    return () => {
-      document.removeEventListener("keydown", onKey)
-      document.body.style.overflow = previousOverflow
-      const candidates = [...document.querySelectorAll<HTMLElement>(`[data-history-key="${key}"]`)]
-      const visible = candidates.find((element) => element.getClientRects().length > 0) ?? candidates[0]
-      visible?.focus()
-    }
-  }, [key, onClose])
-
-  return (
-    <div
-      className="history-detail"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <div className="history-detail__panel" role="dialog" aria-modal="true" aria-labelledby="history-detail-title">
-        <h2 id="history-detail-title" className="history-detail__title">
-          {title}
-        </h2>
-        <dl className="history-detail__list">
-          {rows.map((row) => (
-            <div key={row.label}>
-              <dt>{row.label}</dt>
-              <dd>{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-        <button ref={closeRef} className="history-detail__close" type="button" onClick={onClose}>
-          閉じる
-        </button>
-      </div>
     </div>
   )
 }
@@ -473,16 +349,11 @@ function HistoryActions({ entry, onRemove }: { entry: HistoryEntry; onRemove: (e
   )
 }
 
-function HistoryFilter({ name, valueText, children }: { name: string; valueText: string; children: ReactNode }) {
+function HistoryFilter({ name, children }: { name: string; children: ReactNode }) {
   return (
     <label className="history-filter">
       <span className="history-filter__name">{name}</span>
-      <span className="history-filter__field">
-        {children}
-        <span className="history-filter__size" aria-hidden="true">
-          {valueText}
-        </span>
-      </span>
+      <span className="history-filter__field">{children}</span>
     </label>
   )
 }
@@ -498,12 +369,4 @@ function kindChoices(canSeeDeletions: boolean) {
   ]
   if (canSeeDeletions) choices.push({ value: "deletion", label: "削除ログ" })
   return choices
-}
-
-function namedChoices(records: NamedRecord[] | undefined) {
-  return [{ value: "", label: "すべて" }, ...(records ?? []).map((record) => ({ value: String(record.id), label: record.name }))]
-}
-
-function choiceText(choices: { value: string; label: string }[], value: string) {
-  return choices.find((choice) => choice.value === value)?.label ?? "すべて"
 }

@@ -206,7 +206,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
       post "/api/movements", params: inbound_params(item, location, "1"), as: :json
     end
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "物品を選択してください"
+    assert_includes response.parsed_body["errors"], "物品名を選択してください"
   end
 
   test "不正な数量と、入庫の部署と、出庫の仕入先は記録しない" do
@@ -473,7 +473,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
     assert_response :no_content
     post "/api/movements", params: inbound_params(item, location, "1"), as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "物品を選択してください"
+    assert_includes response.parsed_body["errors"], "物品名を選択してください"
     assert_equal 0, Movement.count
 
     delete "/api/storage_locations/#{location}"
@@ -606,6 +606,12 @@ class MovementsTest < ActionDispatch::IntegrationTest
     shown = response.parsed_body["movement"]
     assert_equal "2", shown["reduced_quantity"]
     assert_equal "1", shown["remaining_quantity"]
+    entry = response.parsed_body["entry"]
+    assert_equal "movement", entry["entry_type"]
+    assert_equal defect_id, entry["id"]
+    assert_equal "2", entry["reduced_quantity"]
+    assert_nil entry["balance"]
+    assert entry["recorded_by_name"].present?
 
     get "/api/movements"
     assert_response :success
@@ -721,6 +727,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
     reduction = latest.find { |row| row["id"] == reduction_id }
     assert_equal "stock_reduction", reduction["kind"]
     assert_equal "29", reduction["balance"]
+    assert_equal [], body["shortages"]
     assert_equal today.year, body.dig("contribution", "year")
     assert_equal (2024..today.year).to_a.reverse, body.dig("contribution", "years")
     assert_equal 11, body.dig("contribution", "counts", today.iso8601)
@@ -746,6 +753,77 @@ class MovementsTest < ActionDispatch::IntegrationTest
     assert_equal [], response.parsed_body["latest"]
     assert_equal [today.year], response.parsed_body.dig("contribution", "years")
     assert_equal({}, response.parsed_body.dig("contribution", "counts"))
+  end
+
+  test "ダッシュボードは発注点未満の保管場所だけ返す" do
+    sign_in_owner
+    south = create_name("/api/storage_locations", "storage_location", "南倉庫")
+    north = create_name("/api/storage_locations", "storage_location", "北倉庫")
+    west = create_name("/api/storage_locations", "storage_location", "西倉庫")
+    gloves = create_item("ゴム手袋L", "標準", 100)
+    spare = create_item("単3電池", "標準", 50)
+    Item.find(gloves).update!(reorder_point: 5, unit: "箱")
+    post "/api/movements", params: inbound_params(gloves, south, "3"), as: :json
+    assert_response :created
+    post "/api/movements", params: inbound_params(gloves, north, "5"), as: :json
+    assert_response :created
+    post "/api/movements", params: inbound_params(spare, south, "1"), as: :json
+    assert_response :created
+
+    get "/api/movements"
+    assert_response :success
+    assert_equal [
+      {
+        "item_id" => gloves,
+        "storage_location_id" => south,
+        "item_name" => "ゴム手袋L",
+        "storage_location_name" => "南倉庫",
+        "unit" => "箱",
+        "quantity" => "3",
+        "reorder_point" => "5"
+      },
+      {
+        "item_id" => gloves,
+        "storage_location_id" => west,
+        "item_name" => "ゴム手袋L",
+        "storage_location_name" => "西倉庫",
+        "unit" => "箱",
+        "quantity" => "0",
+        "reorder_point" => "5"
+      }
+    ], response.parsed_body["shortages"]
+  end
+
+  test "在庫一覧は物品と保管場所の今の残りを返す" do
+    sign_in_owner
+    department = create_name("/api/departments", "department", "特養")
+    south = create_name("/api/storage_locations", "storage_location", "南倉庫")
+    north = create_name("/api/storage_locations", "storage_location", "北倉庫")
+    gloves = create_item("ゴム手袋L", "標準", 100)
+    spare = create_item("単3電池", "標準", 50)
+    removed = create_item("廃番", "標準", 10)
+    Item.find(gloves).update!(reorder_point: 5, unit: "箱")
+    delete "/api/items/#{removed}"
+    assert_response :no_content
+    post "/api/movements", params: inbound_params(gloves, south, "3"), as: :json
+    assert_response :created
+    post "/api/movements", params: outbound_params(gloves, south, department, "1"), as: :json
+    assert_response :created
+    post "/api/movements", params: inbound_params(gloves, north, "5"), as: :json
+    assert_response :created
+
+    get "/api/stocks"
+    assert_response :success
+    assert_equal [
+      stock_row(gloves, north, "ゴム手袋L", "北倉庫", "箱", "5", "5"),
+      stock_row(gloves, south, "ゴム手袋L", "南倉庫", "箱", "2", "5"),
+      stock_row(spare, north, "単3電池", "北倉庫", "個", "0", nil),
+      stock_row(spare, south, "単3電池", "南倉庫", "個", "0", nil)
+    ], response.parsed_body["stocks"]
+
+    sign_in_owner(email: "stock-other@example.com", company_code: "stock0002")
+    get "/api/stocks"
+    assert_equal [], response.parsed_body["stocks"]
   end
 
   private
@@ -804,6 +882,18 @@ class MovementsTest < ActionDispatch::IntegrationTest
       kind: "inbound",
       occurred_on: Date.current.iso8601,
       lines: [{ item_id: item, storage_location_id: location, quantity: quantity }]
+    }
+  end
+
+  def stock_row(item, location, item_name, location_name, unit, quantity, reorder_point)
+    {
+      "item_id" => item,
+      "storage_location_id" => location,
+      "item_name" => item_name,
+      "storage_location_name" => location_name,
+      "unit" => unit,
+      "quantity" => quantity,
+      "reorder_point" => reorder_point
     }
   end
 

@@ -65,7 +65,7 @@ function NameList({ master }: { master: NameMaster }) {
             )}
           </>
         )}
-        <MasterActions createTo={`${master.path}/new`} createLabel={master.newTitle} backTo="/masters" backLabel="もどる" />
+        <MasterActions createTo={`${master.path}/new`} createLabel={`${master.title}を登録`} backTo="/masters" backLabel="もどる" />
       </div>
     </div>
   )

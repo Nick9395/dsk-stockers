@@ -2,7 +2,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useLayoutEffect, useRef, useState } from "react"
 import { Link, Navigate } from "react-router"
 import { usePageHeader } from "../shell/pageHeader"
-import { api, type CurrentUser, type MovementKind, type TroubleReason } from "../../lib/api"
+import { api, type CurrentUser, type HistoryEntry, type MovementKind, type TroubleReason } from "../../lib/api"
+import { HistoryDetail } from "../movements/HistoryDetail"
 import { movementKindLabel, troubleReasonLabel } from "../movements/labels"
 import {
   CONTRIBUTION_WEEKDAYS,
@@ -33,14 +34,20 @@ type Contribution = {
   counts: Record<string, number>
 }
 
-type MovementLists = {
-  latest: DashboardLatest[]
-  contribution: Contribution
+type Shortage = {
+  item_id: number
+  storage_location_id: number
+  item_name: string
+  storage_location_name: string
+  unit: string
+  quantity: string
+  reorder_point: string
 }
 
-function formatCardDate(value: string) {
-  const [year, month, day] = value.split("-")
-  return `${year}/${Number(month)}/${Number(day)}`
+type MovementLists = {
+  latest: DashboardLatest[]
+  shortages: Shortage[]
+  contribution: Contribution
 }
 
 function cardKind(row: DashboardLatest) {
@@ -56,6 +63,7 @@ function dashboardKind(row: DashboardLatest) {
 
 export function HomePage() {
   const [year, setYear] = useState<number | null>(null)
+  const [openedId, setOpenedId] = useState<number | null>(null)
   const me = useQuery({
     queryKey: ["me"],
     queryFn: () => api<CurrentUser>("/me"),
@@ -94,8 +102,10 @@ export function HomePage() {
         {movements.isError ? <p className="auth-page__lead">履歴を読み込めませんでした。</p> : null}
         {movements.data ? (
           <>
-            <LatestList rows={movements.data.latest} />
+            <ShortageList rows={movements.data.shortages} />
+            <LatestList rows={movements.data.latest} onOpen={setOpenedId} />
             <ContributionCalendar contribution={movements.data.contribution} onSelectYear={setYear} />
+            {openedId !== null ? <DashboardDetail id={openedId} onClose={() => setOpenedId(null)} /> : null}
           </>
         ) : null}
       </div>
@@ -103,7 +113,65 @@ export function HomePage() {
   )
 }
 
-function LatestList({ rows }: { rows: DashboardLatest[] }) {
+function shortageText(row: Shortage) {
+  return `${row.item_name}　${row.storage_location_name}　残り${row.quantity}${row.unit}　発注点${row.reorder_point}${row.unit}`
+}
+
+function ShortageList({ rows }: { rows: Shortage[] }) {
+  return (
+    <section className="dashboard-shortage">
+      <h2 className="dashboard-heading">通知</h2>
+      {rows.length === 0 ? (
+        <p className="dashboard-shortage__empty">発注点を下回った在庫はありません。</p>
+      ) : (
+        <ul className="dashboard-shortage__list">
+          {rows.map((row) => (
+            <li key={`${row.item_id}-${row.storage_location_id}`} className="dashboard-shortage__line">
+              {shortageText(row)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function DashboardDetail({ id, onClose }: { id: number; onClose: () => void }) {
+  const detail = useQuery({
+    queryKey: ["movement-detail", id],
+    queryFn: () => api<{ entry: HistoryEntry }>(`/movements/${id}`),
+    retry: false,
+  })
+
+  if (detail.data?.entry) return <HistoryDetail entry={detail.data.entry} onClose={onClose} />
+
+  return (
+    <div
+      className="history-detail"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="history-detail__panel" role="dialog" aria-modal="true" aria-labelledby="dashboard-detail-title">
+        <h2 id="dashboard-detail-title" className="history-detail__title">
+          記録の詳細
+        </h2>
+        <p className="auth-page__lead">{detail.isError ? "記録を読み込めませんでした。" : "読み込み中"}</p>
+        <button className="history-detail__close" type="button" onClick={onClose}>
+          閉じる
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function openFromRow(event: { target: EventTarget; currentTarget: EventTarget }, row: DashboardLatest, onOpen: (id: number) => void) {
+  const target = event.target
+  if (!(target instanceof Element) || target.closest("a, button")) return
+  onOpen(row.id)
+}
+
+function LatestList({ rows, onOpen }: { rows: DashboardLatest[]; onOpen: (id: number) => void }) {
   return (
     <section className="dashboard-latest">
       <h2 className="dashboard-heading">最新情報</h2>
@@ -111,9 +179,9 @@ function LatestList({ rows }: { rows: DashboardLatest[] }) {
         <ul className="history-cards">
           {rows.map((row) => (
             <li key={row.id}>
-              <div className="history-card__body">
+              <button className="history-card__body" type="button" data-history-key={`movement-${row.id}`} onClick={() => onOpen(row.id)}>
                 <p className="history-card__line">
-                  <span className="history-card__date">{formatCardDate(row.occurred_on)}</span>
+                  <span className="history-card__date">{formatDashboardDate(row.occurred_on)}</span>
                   <span className="history-card__kind">{cardKind(row)}</span>
                 </p>
                 <p className="history-card__line">
@@ -123,7 +191,7 @@ function LatestList({ rows }: { rows: DashboardLatest[] }) {
                     {row.unit}
                   </span>
                 </p>
-              </div>
+              </button>
             </li>
           ))}
         </ul>
@@ -136,7 +204,7 @@ function LatestList({ rows }: { rows: DashboardLatest[] }) {
               <tr>
                 <th>日付</th>
                 <th>種類</th>
-                <th>物品</th>
+                <th>物品名</th>
                 <th>数量</th>
                 <th>残り</th>
                 <th>保管場所</th>
@@ -145,7 +213,18 @@ function LatestList({ rows }: { rows: DashboardLatest[] }) {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.id}>
+                <tr
+                  key={row.id}
+                  tabIndex={0}
+                  data-history-key={`movement-${row.id}`}
+                  onClick={(event) => openFromRow(event, row, onOpen)}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return
+                    if (event.key !== "Enter" && event.key !== " ") return
+                    event.preventDefault()
+                    onOpen(row.id)
+                  }}
+                >
                   <td>{formatDashboardDate(row.occurred_on)}</td>
                   <td>{dashboardKind(row)}</td>
                   <td>{row.item_name}</td>

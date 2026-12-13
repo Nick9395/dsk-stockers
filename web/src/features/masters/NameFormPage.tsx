@@ -1,11 +1,12 @@
 import type { FormEvent } from "react"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import { api, type NamedRecord } from "../../lib/api"
 import { ErrorList } from "../auth/LoginPage"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
+import { MasterBackButton, MasterFormActions } from "./MasterActions"
 import { MasterFrame } from "./MasterFrame"
 import type { NameMaster } from "./nameMasters"
 
@@ -48,9 +49,7 @@ function NameForm({ master }: { master: NameMaster }) {
       <div className="auth-page">
         <div className="auth-page__panel">
           <p className="auth-page__lead">{master.missing}</p>
-          <p className="auth-page__links">
-            <Link to={master.path}>{master.title}へもどる</Link>
-          </p>
+          <MasterBackButton to={master.path} />
         </div>
       </div>
     )
@@ -101,18 +100,14 @@ function NameForm({ master }: { master: NameMaster }) {
             {master.field}
             <input value={shownName} onChange={(event) => setName(event.target.value)} required />
           </label>
-          <button className="auth-form__submit" type="submit" disabled={submitting}>
-            保存
-          </button>
+          <MasterFormActions
+            submitLabel={isNew ? "登録" : "保存"}
+            backTo={master.path}
+            submitting={submitting}
+            deleteLabel={isNew ? undefined : "削除"}
+            onDelete={isNew ? undefined : () => void remove()}
+          />
         </form>
-        {isNew ? null : (
-          <button className="auth-form__secondary" type="button" onClick={() => void remove()}>
-            削除
-          </button>
-        )}
-        <p className="auth-page__links">
-          <Link to={master.path}>{master.title}へもどる</Link>
-        </p>
       </div>
     </div>
   )

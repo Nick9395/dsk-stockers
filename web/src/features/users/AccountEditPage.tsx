@@ -6,6 +6,7 @@ import { api, type Account, type CurrentUser, type NamedRecord } from "../../lib
 import { ErrorList } from "../auth/LoginPage"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
+import { shortButtonClass } from "./actionButtons"
 import { roleLabel } from "./labels"
 import "../auth/auth.css"
 import "../shell/shell.css"
@@ -168,7 +169,7 @@ export function AccountEditPage() {
             表示名（任意）
             <input value={shownName} onChange={(event) => setDisplayName(event.target.value)} />
           </label>
-          <button className="auth-form__submit" type="submit" disabled={submitting}>
+          <button className={shortButtonClass} type="submit" disabled={submitting}>
             表示名を保存
           </button>
         </form>
@@ -197,9 +198,14 @@ export function AccountEditPage() {
                 required
               />
             </label>
-            <button className="auth-form__submit" type="submit" disabled={submitting}>
-              パスワードを上書き
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button className={shortButtonClass} type="submit" disabled={submitting}>
+                上書き保存
+              </button>
+              <button className={shortButtonClass} type="button" onClick={() => void remove()}>
+                削除
+              </button>
+            </div>
           </form>
         )}
         {issuedPassword ? (
@@ -207,11 +213,6 @@ export function AccountEditPage() {
             新しいパスワードは {issuedPassword} です。この画面を離れると再表示できません。
           </p>
         ) : null}
-        {isAdmin ? null : (
-          <button className="auth-form__secondary" type="button" onClick={() => void remove()}>
-            このアカウントを削除
-          </button>
-        )}
         <form className="auth-form" onSubmit={(event) => void saveDepartments(event)}>
           <h2 className="auth-form__heading">所属部署</h2>
           {departments.isPending ? <p className="auth-page__lead">読み込み中</p> : null}
@@ -230,13 +231,15 @@ export function AccountEditPage() {
               </label>
             ))}
           </div>
-          <button className="auth-form__submit" type="submit" disabled={submitting || !departments.data}>
-            所属部署を保存
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button className={shortButtonClass} type="submit" disabled={submitting || !departments.data}>
+              所属部署を保存
+            </button>
+            <Link className={shortButtonClass} to="/accounts">
+              もどる
+            </Link>
+          </div>
         </form>
-        <p className="auth-page__links">
-          <Link to="/accounts">一覧へもどる</Link>
-        </p>
       </div>
     </div>
   )

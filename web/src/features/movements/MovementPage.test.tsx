@@ -4,9 +4,23 @@ import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { Link, MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { CurrentUser } from "../../lib/api"
+import type { CurrentUser, MovementContext } from "../../lib/api"
+import { formatDisplayDate } from "../../lib/tokyoDate"
 import { FlashProvider } from "../shell/flash"
+import { HintTip } from "../shell/HintTip"
+import { PageHeaderProvider, usePageHeaderState } from "../shell/pageHeader"
 import { MovementPage } from "./MovementPage"
+
+function TestHeader() {
+  const header = usePageHeaderState()
+  if (!header.title) return null
+  return (
+    <header>
+      <h1>{header.title}</h1>
+      {header.hint ? <HintTip text={header.hint} /> : null}
+    </header>
+  )
+}
 
 const api = vi.hoisted(() => vi.fn())
 
@@ -27,6 +41,7 @@ vi.mock("../../lib/api", () => {
 })
 
 let role: CurrentUser["user"]["role"] = "admin"
+let recent: MovementContext["recent"] = []
 
 function renderPage() {
   const client = new QueryClient({
@@ -36,12 +51,15 @@ function renderPage() {
     return (
       <QueryClientProvider client={client}>
         <FlashProvider>
-          <MemoryRouter initialEntries={["/inbound"]}>
-            <Routes>
-              <Route path="/inbound" element={children} />
-              <Route path="/home" element={<p>ダッシュボード</p>} />
-            </Routes>
-          </MemoryRouter>
+          <PageHeaderProvider>
+            <MemoryRouter initialEntries={["/inbound"]}>
+              <TestHeader />
+              <Routes>
+                <Route path="/inbound" element={children} />
+                <Route path="/home" element={<p>ダッシュボード</p>} />
+              </Routes>
+            </MemoryRouter>
+          </PageHeaderProvider>
         </FlashProvider>
       </QueryClientProvider>
     )
@@ -53,6 +71,7 @@ describe("入庫の複数行", () => {
   beforeEach(() => {
     localStorage.clear()
     role = "admin"
+    recent = []
     api.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
       if (path === "/me") {
         return {
@@ -91,7 +110,7 @@ describe("入庫の複数行", () => {
       if (path === "/purposes") return { purposes: [] }
       if (path === "/staff_members") return { staff_members: [] }
       if (path.startsWith("/movements/context")) {
-        return { recent: [], current_quantity: "0", return_quote: null }
+        return { recent, current_quantity: "0", return_quote: null }
       }
       if (path.startsWith("/stock")) return { quantity: "0" }
       if (path.startsWith("/tax_quote")) {
@@ -112,20 +131,20 @@ describe("入庫の複数行", () => {
     role = "recorder"
     renderPage()
     expect(await screen.findByText("ダッシュボード")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "記録する" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "保存" })).toBeNull()
   })
 
   it("1行を記録し、行追加は出さない", async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole("button", { name: "記録する" })
+    await screen.findByRole("button", { name: "保存" })
     expect(screen.queryByRole("button", { name: "+ 行追加" })).toBeNull()
     expect(screen.queryByText("1行目")).toBeNull()
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "物品" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
     await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
     await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
-    await user.click(screen.getByRole("button", { name: "記録する" }))
+    await user.click(screen.getByRole("button", { name: "保存" }))
 
     expect(api).toHaveBeenCalledWith(
       "/movements",
@@ -139,16 +158,30 @@ describe("入庫の複数行", () => {
     )
   })
 
+  it("直近の在庫は曜日つきの日付で出す", async () => {
+    const user = userEvent.setup()
+    recent = [{ occurred_on: "2026-12-13", kind: "inbound", quantity: "20", unit: "個", balance: "20" }]
+    renderPage()
+    await screen.findByRole("button", { name: "保存" })
+    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
+    expect(await screen.findByText(`${formatDisplayDate("2026-12-13")} 入庫 20個 残20個`)).toBeTruthy()
+    expect(screen.queryByText(/年.*月.*日/)).toBeNull()
+  })
+
   it("税込単価はサーバーの見積もりを表示し、送る単価は税抜のまま", async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole("button", { name: "記録する" })
+    await screen.findByRole("button", { name: "保存" })
 
-    await user.selectOptions(screen.getByRole("combobox", { name: /^物品/ }), "2")
+    await user.click(screen.getByRole("button", { name: "ヒント" }))
+    expect(screen.getByText("空欄のときは、物品の税抜単価を使います。")).toBeTruthy()
+    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
     expect(await screen.findByText("単価（税込）は 132 円です。")).toBeTruthy()
+    expect(screen.queryByText("空欄のときは、物品の税抜単価 120 円を使います。")).toBeNull()
     await user.type(screen.getByRole("textbox", { name: "税抜単価（任意）" }), "200")
     expect(await screen.findByText("単価（税込）は 220 円です。")).toBeTruthy()
-    await user.click(screen.getByRole("button", { name: "記録する" }))
+    await user.click(screen.getByRole("button", { name: "保存" }))
 
     expect(api).toHaveBeenCalledWith(
       "/movements",
@@ -161,24 +194,64 @@ describe("入庫の複数行", () => {
     )
   })
 
+  it("出庫は単価欄を出さず、単価は送らない", async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole("button", { name: "保存" })
+    await user.selectOptions(screen.getByRole("combobox", { name: "種類" }), "outbound")
+
+    expect(screen.queryByRole("textbox", { name: "税抜単価（任意）" })).toBeNull()
+    expect(screen.queryByText("空欄のときは、物品の税抜単価を使います。")).toBeNull()
+    expect(screen.getByRole("textbox", { name: "数量" })).toBeTruthy()
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
+    await user.selectOptions(screen.getByRole("combobox", { name: "部署" }), "1")
+    await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
+    await user.click(screen.getByRole("button", { name: "保存" }))
+
+    const posted = api.mock.calls.find((call) => call[0] === "/movements" && call[1]?.method === "POST")
+    expect(posted?.[1].body.kind).toBe("outbound")
+    expect(posted?.[1].body.lines[0].unit_price).toBeUndefined()
+    expect(posted?.[1].body.lines[0].quantity).toBe("2")
+  })
+
+  it("空にすると入力と下書きが消えて青い帯を出す", async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole("button", { name: "保存" })
+    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
+    await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
+    await user.click(screen.getByRole("button", { name: "空にする" }))
+
+    const flash = screen.getByRole("button", { name: "入力を空にしました" })
+    expect(flash.className).toContain("flash-bar--delete")
+    expect((screen.getByRole("combobox", { name: "物品名" }) as HTMLSelectElement).value).toBe("")
+    expect((screen.getByRole("combobox", { name: "保管場所" }) as HTMLSelectElement).value).toBe("")
+    expect((screen.getByRole("textbox", { name: "数量" }) as HTMLInputElement).value).toBe("")
+    expect(JSON.parse(localStorage.getItem("dsk-stockers.drafts") ?? "{}")).toEqual({})
+  })
+
   it("トラブル記録は1物品で送り、単価欄と行追加は出さない", async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByRole("button", { name: "記録する" })
+    await screen.findByRole("button", { name: "保存" })
     await user.selectOptions(screen.getByRole("combobox", { name: "種類" }), "trouble")
 
     expect(await screen.findByRole("combobox", { name: "内容" })).toBeTruthy()
     expect(screen.queryByRole("combobox", { name: "納品トラブル（任意）" })).toBeNull()
     expect(screen.queryByRole("button", { name: "+ 行追加" })).toBeNull()
     expect(screen.queryByRole("textbox", { name: "税抜単価（任意）" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "ヒント" }))
     expect(screen.getByText("在庫数は変わりません。税抜単価は物品の単価を記録に写します。")).toBeTruthy()
 
     await user.selectOptions(screen.getByRole("combobox", { name: "内容" }), "defect")
-    await user.selectOptions(screen.getByRole("combobox", { name: "物品" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
     await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
     await user.type(screen.getByRole("textbox", { name: "備考（任意）" }), "箱が潰れていた")
-    expect(screen.getByText("在庫数は変わりません。記録する税抜単価は 120 円です。")).toBeTruthy()
-    await user.click(screen.getByRole("button", { name: "記録する" }))
+    expect(screen.queryByText("在庫数は変わりません。記録する税抜単価は 120 円です。")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "保存" }))
 
     expect(api).toHaveBeenCalledWith(
       "/movements",

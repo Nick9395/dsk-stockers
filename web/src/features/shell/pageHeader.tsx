@@ -3,9 +3,10 @@ import { createContext, useCallback, useContext, useLayoutEffect, useState, type
 export type PageHeaderValue = {
   title: string
   count: string | null
+  hint: string | null
 }
 
-const emptyHeader: PageHeaderValue = { title: "", count: null }
+const emptyHeader: PageHeaderValue = { title: "", count: null, hint: null }
 
 type PageHeaderContextValue = {
   header: PageHeaderValue
@@ -27,12 +28,12 @@ export function usePageHeaderState() {
 }
 
 // 各画面の見出しと件数を、共通ヘッダーへ渡す。
-export function usePageHeader(title: string, count: string | null = null) {
+export function usePageHeader(title: string, count: string | null = null, hint: string | null = null) {
   const setHeader = useContext(PageHeaderContext)?.setHeader
   useLayoutEffect(() => {
-    setHeader?.({ title, count })
-  }, [setHeader, title, count])
+    setHeader?.({ title, count, hint })
+  }, [setHeader, title, count, hint])
   useLayoutEffect(() => {
-    return () => setHeader?.({ title: "", count: null })
+    return () => setHeader?.(emptyHeader)
   }, [setHeader])
 }

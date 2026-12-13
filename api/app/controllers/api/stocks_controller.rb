@@ -1,6 +1,10 @@
 class Api::StocksController < ApplicationController
   before_action :require_active_user
 
+  def index
+    render json: { stocks: StockList.for(current_user.company) }
+  end
+
   def show
     item = current_user.company.items.active.find_by(id: params[:item_id])
     location = current_user.company.storage_locations.active.find_by(id: params[:storage_location_id])
