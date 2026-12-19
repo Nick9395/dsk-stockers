@@ -81,7 +81,7 @@ describe("物品の税抜単価", () => {
     renderPage()
     await screen.findByRole("button", { name: "登録" })
 
-    await user.type(screen.getByRole("textbox", { name: "物品名" }), "手袋")
+    await user.type(screen.getByRole("textbox", { name: "品名" }), "手袋")
     await user.type(screen.getByRole("textbox", { name: "単位" }), "箱")
     await user.selectOptions(screen.getByRole("combobox", { name: "税区分" }), "7")
     await user.type(screen.getByRole("textbox", { name: "税抜単価（空欄可）" }), "120")

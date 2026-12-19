@@ -149,7 +149,7 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
         <form className="auth-form" onSubmit={submit}>
           <ErrorList errors={errors} />
           <label>
-            物品名
+            品名
             <input value={values.name} onChange={(event) => change("name", event.target.value)} required />
           </label>
           <label>

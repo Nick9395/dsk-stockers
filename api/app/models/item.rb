@@ -29,7 +29,7 @@ class Item < ApplicationRecord
     if error.message.include?("barcode")
       "このバーコードはすでに使われています"
     else
-      "この物品名はすでに使われています"
+      "この品名はすでに使われています"
     end
   end
 
@@ -42,11 +42,11 @@ class Item < ApplicationRecord
 
   def fields_must_be_usable
     if name.blank?
-      errors.add(:base, "物品名を入力してください")
+      errors.add(:base, "品名を入力してください")
     elsif name.length > NAME_MAX
-      errors.add(:base, "物品名は#{NAME_MAX}文字以内で入力してください")
+      errors.add(:base, "品名は#{NAME_MAX}文字以内で入力してください")
     elsif company.items.active.where(name: name).where.not(id: id).exists?
-      errors.add(:base, "この物品名はすでに使われています")
+      errors.add(:base, "この品名はすでに使われています")
     end
 
     errors.add(:base, "管理種別を選択してください") unless KINDS.include?(kind)

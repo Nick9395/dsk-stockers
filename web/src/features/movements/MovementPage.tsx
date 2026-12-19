@@ -13,7 +13,7 @@ import { HintTip } from "../shell/HintTip"
 import { reportActionError, useFlash } from "../shell/flash"
 import { usePageHeader } from "../shell/pageHeader"
 import { canMaintainMasters, canRecordInbound } from "../users/labels"
-import { movementKindLabel, troubleReasonLabel } from "./labels"
+import { movementKindLabel, movementQuantityText, troubleReasonLabel } from "./labels"
 import "../auth/auth.css"
 import "../shell/shell.css"
 
@@ -67,7 +67,9 @@ function initialLines(saved: MovementDraft | null, user: CurrentUser["user"], ro
 function allowedKinds(role: CurrentUser["user"]["role"]): RecordKind[] {
   const kinds: RecordKind[] = []
   if (canRecordInbound(role)) kinds.push("inbound")
-  kinds.push("outbound", "warehouse_return", "trouble")
+  kinds.push("outbound", "warehouse_return")
+  if (canRecordInbound(role)) kinds.push("stocktake")
+  kinds.push("trouble")
   return kinds
 }
 
@@ -250,7 +252,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
             storage_location_id: line.storageLocationId,
             quantity: line.quantity,
             unit_price: recordKind === "inbound" ? line.unitPrice : undefined,
-            department_id: recordKind === "inbound" ? undefined : recordKind === "trouble" ? line.departmentId : fixedDepartment ? fixedDepartmentId : line.departmentId,
+            department_id: recordKind === "inbound" || recordKind === "stocktake" ? undefined : recordKind === "trouble" ? line.departmentId : fixedDepartment ? fixedDepartmentId : line.departmentId,
             purpose_id: recordKind === "outbound" ? line.purposeId : undefined,
           })),
         },
@@ -280,7 +282,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
   }
 
   const departmentLocked = (recordKind === "outbound" || recordKind === "warehouse_return") && fixedDepartment && !departmentReady
-  const needsDepartments = recordKind !== "inbound"
+  const needsDepartments = recordKind !== "inbound" && recordKind !== "stocktake"
   const departmentChoices = departmentChoicesFor(user, departments.data?.departments ?? [])
   const fixedDepartmentName = departments.data?.departments.find((department) => String(department.id) === fixedDepartmentId)?.name
   const listsReady = items.data && locations.data && staff.data && (!needsDepartments || departments.data) && (recordKind !== "outbound" || purposes.data)
@@ -415,7 +417,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
                 <fieldset className="movement-line" key={line.key}>
                   <legend>記録</legend>
                   <label>
-                    物品名
+                    品名
                     <select value={line.itemId} onChange={(event) => updateLine(line.key, { itemId: event.target.value })}>
                       <option value="">選択してください</option>
                       {items.data.items.map((item) => (
@@ -533,12 +535,13 @@ function StockFields({
   occurredOn: string
   onChange: (patch: Partial<Line>) => void
 }) {
-  const departmentId = recordKind === "inbound" ? "" : fixedDepartment ? fixedDepartmentId : line.departmentId
+  const usesDepartment = recordKind === "outbound" || recordKind === "warehouse_return"
+  const departmentId = usesDepartment ? (fixedDepartment ? fixedDepartmentId : line.departmentId) : ""
   return (
     <>
       <div className="movement-pair">
         <label>
-          物品名
+          品名
           <select value={line.itemId} onChange={(event) => onChange({ itemId: event.target.value })}>
             <option value="">選択してください</option>
             {items.map((item) => (
@@ -566,9 +569,11 @@ function StockFields({
         departmentId={departmentId}
         unit={items.find((item) => String(item.id) === line.itemId)?.unit ?? ""}
         showQuote={recordKind === "warehouse_return"}
+        occurredOn={occurredOn}
+        compareOnDate={recordKind === "stocktake"}
       />
-      {recordKind !== "inbound" && fixedDepartment && departmentReady ? <p className="auth-page__meta">部署は{fixedDepartmentName}です。</p> : null}
-      {recordKind !== "inbound" && !fixedDepartment ? (
+      {usesDepartment && fixedDepartment && departmentReady ? <p className="auth-page__meta">部署は{fixedDepartmentName}です。</p> : null}
+      {usesDepartment && !fixedDepartment ? (
         <label>
           部署
           <select value={line.departmentId} onChange={(event) => onChange({ departmentId: event.target.value })}>
@@ -594,7 +599,12 @@ function StockFields({
           </select>
         </label>
       ) : null}
-      {recordKind === "inbound" ? (
+      {recordKind === "stocktake" ? (
+        <label>
+          実数
+          <StepNumber label="実数" allowZero value={line.quantity} onChange={(quantity) => onChange({ quantity })} />
+        </label>
+      ) : recordKind === "inbound" ? (
         <>
           <div className="movement-pair">
             <label>
@@ -641,7 +651,8 @@ function excludedForQuote(items: Item[], line: Line) {
 }
 
 function recentText(row: MovementContext["recent"][number]) {
-  return `${formatDisplayDate(row.occurred_on)} ${movementKindLabel[row.kind]} ${row.quantity}${row.unit} 残${row.balance}${row.unit}`
+  const amount = movementQuantityText(row.kind, row.quantity, row.unit)
+  return `${formatDisplayDate(row.occurred_on)} ${movementKindLabel[row.kind]} ${amount} 残${row.balance}${row.unit}`
 }
 
 function LineContext({
@@ -650,21 +661,26 @@ function LineContext({
   departmentId,
   unit,
   showQuote,
+  occurredOn = "",
+  compareOnDate = false,
 }: {
   itemId: string
   locationId: string
   departmentId: string
   unit: string
   showQuote: boolean
+  occurredOn?: string
+  compareOnDate?: boolean
 }) {
   const context = useQuery({
-    queryKey: ["movement-context", itemId, locationId, departmentId],
+    queryKey: ["movement-context", itemId, locationId, departmentId, compareOnDate ? occurredOn : ""],
     queryFn: () => {
       const params = new URLSearchParams({ item_id: itemId, storage_location_id: locationId })
       if (departmentId !== "") params.set("department_id", departmentId)
+      if (compareOnDate && occurredOn !== "") params.set("occurred_on", occurredOn)
       return api<MovementContext>(`/movements/context?${params.toString()}`)
     },
-    enabled: itemId !== "" && locationId !== "",
+    enabled: itemId !== "" && locationId !== "" && (!compareOnDate || occurredOn !== ""),
     retry: false,
   })
   if (itemId === "" || locationId === "") return null
@@ -672,7 +688,8 @@ function LineContext({
   if (context.isError || !context.data) return <p className="auth-page__meta">在庫を確認できませんでした。</p>
   return (
     <div className="auth-page__meta">
-      {context.data.recent.length === 0 ? <p>現在の在庫は {context.data.current_quantity} {unit} です。</p> : null}
+      {compareOnDate && context.data.balance_on !== null ? <p>{`この日付の残りは ${context.data.balance_on}${unit} です。`}</p> : null}
+      {!compareOnDate && context.data.recent.length === 0 ? <p>現在の在庫は {context.data.current_quantity} {unit} です。</p> : null}
       {context.data.recent.map((row) => (
         <p key={`${row.occurred_on}-${row.kind}-${row.quantity}-${row.balance}`}>{recentText(row)}</p>
       ))}

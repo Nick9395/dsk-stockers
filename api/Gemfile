@@ -37,6 +37,12 @@ gem "image_processing", "~> 2.0"
 # 画面と API が別オリジンのとき、フロントのオリジンだけを許可する
 gem "rack-cors"
 
+# 発注点を下回ったときの端末通知。送信は記録の保存と同じリクエストで行う。
+gem "webpush"
+
+# 物品の一括登録で、Excel（.xlsx）を読む。
+gem "roo"
+
 # ログイン、招待、パスワード再設定。パスワードは bcrypt
 gem "devise", "~> 5.0.4"
 gem "devise_invitable", "~> 3.1.0"

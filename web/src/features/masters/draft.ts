@@ -39,7 +39,7 @@ export type MovementLineDraft = {
 export type MovementDraft = {
   path: "/inbound" | "/outbound"
   updatedAt: number
-  recordKind?: "inbound" | "outbound" | "warehouse_return" | "trouble"
+  recordKind?: "inbound" | "outbound" | "warehouse_return" | "stocktake" | "trouble"
   occurredOn: string
   staffMemberId: string
   supplierName: string

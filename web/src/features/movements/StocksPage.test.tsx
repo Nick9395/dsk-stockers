@@ -65,7 +65,7 @@ describe("在庫", () => {
     renderPage()
     const table = await screen.findByRole("table")
     const headers = [...table.querySelectorAll("th")].map((cell) => cell.textContent)
-    expect(headers).toEqual(["物品名", "保管場所", "残り", "発注点"])
+    expect(headers).toEqual(["品名", "保管場所", "残り", "発注点"])
     const body = [...table.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent))
     expect(body).toEqual([
       ["ゴム手袋L", "北倉庫", "5箱", "5箱"],

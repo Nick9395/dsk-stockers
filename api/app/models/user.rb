@@ -4,6 +4,7 @@ class User < ApplicationRecord
 
   has_one :membership, dependent: :destroy
   has_one :company, through: :membership
+  has_many :push_subscriptions, dependent: :destroy
 
   # 作成前の一意チェックに使う。所属は membership 側に保存する。
   attr_accessor :joining_company

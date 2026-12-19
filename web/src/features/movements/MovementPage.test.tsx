@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { Link, MemoryRouter, Route, Routes } from "react-router"
@@ -110,7 +110,7 @@ describe("入庫の複数行", () => {
       if (path === "/purposes") return { purposes: [] }
       if (path === "/staff_members") return { staff_members: [] }
       if (path.startsWith("/movements/context")) {
-        return { recent, current_quantity: "0", return_quote: null }
+        return { recent, current_quantity: "0", balance_on: "0", return_quote: null }
       }
       if (path.startsWith("/stock")) return { quantity: "0" }
       if (path.startsWith("/tax_quote")) {
@@ -141,7 +141,7 @@ describe("入庫の複数行", () => {
     expect(screen.queryByRole("button", { name: "+ 行追加" })).toBeNull()
     expect(screen.queryByText("1行目")).toBeNull()
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "品名" }), "2")
     await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
     await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
     await user.click(screen.getByRole("button", { name: "保存" }))
@@ -163,7 +163,7 @@ describe("入庫の複数行", () => {
     recent = [{ occurred_on: "2026-12-13", kind: "inbound", quantity: "20", unit: "個", balance: "20" }]
     renderPage()
     await screen.findByRole("button", { name: "保存" })
-    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "品名" }), "2")
     await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
     expect(await screen.findByText(`${formatDisplayDate("2026-12-13")} 入庫 20個 残20個`)).toBeTruthy()
     expect(screen.queryByText(/年.*月.*日/)).toBeNull()
@@ -176,7 +176,7 @@ describe("入庫の複数行", () => {
 
     await user.click(screen.getByRole("button", { name: "ヒント" }))
     expect(screen.getByText("空欄のときは、物品の税抜単価を使います。")).toBeTruthy()
-    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "品名" }), "2")
     expect(await screen.findByText("単価（税込）は 132 円です。")).toBeTruthy()
     expect(screen.queryByText("空欄のときは、物品の税抜単価 120 円を使います。")).toBeNull()
     await user.type(screen.getByRole("textbox", { name: "税抜単価（任意）" }), "200")
@@ -194,6 +194,58 @@ describe("入庫の複数行", () => {
     )
   })
 
+  it("棚卸しは実数を送り、この日付の残りと差の表示を出す", async () => {
+    const user = userEvent.setup()
+    recent = [{ occurred_on: "2026-12-13", kind: "stocktake", quantity: "-2", unit: "箱", balance: "18" }]
+    renderPage()
+    await screen.findByRole("button", { name: "保存" })
+    await user.selectOptions(screen.getByRole("combobox", { name: "種類" }), "stocktake")
+
+    expect(screen.getByRole("heading", { name: "棚卸し" })).toBeTruthy()
+    expect(screen.getByRole("textbox", { name: "実数" })).toBeTruthy()
+    expect(screen.queryByRole("textbox", { name: "数量" })).toBeNull()
+    expect(screen.queryByRole("textbox", { name: "税抜単価（任意）" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "部署" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "用途（任意）" })).toBeNull()
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
+    expect(await screen.findByText("この日付の残りは 0箱 です。")).toBeTruthy()
+    expect(screen.getByText(`${formatDisplayDate("2026-12-13")} 棚卸し 2箱減 残18箱`)).toBeTruthy()
+    await user.type(screen.getByRole("textbox", { name: "実数" }), "18")
+    await user.click(screen.getByRole("button", { name: "保存" }))
+
+    const posted = api.mock.calls.find((call) => call[0] === "/movements" && call[1]?.method === "POST")
+    expect(posted?.[1].body.kind).toBe("stocktake")
+    expect(posted?.[1].body.lines).toEqual([
+      expect.objectContaining({ item_id: "2", storage_location_id: "3", quantity: "18" }),
+    ])
+    expect(posted?.[1].body.lines[0].unit_price).toBeUndefined()
+    expect(posted?.[1].body.lines[0].department_id).toBeUndefined()
+    expect(posted?.[1].body.lines[0].purpose_id).toBeUndefined()
+  })
+
+  it("記録者の出庫画面には棚卸しを出さない", async () => {
+    role = "recorder"
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <FlashProvider>
+          <MemoryRouter initialEntries={["/outbound"]}>
+            <Routes>
+              <Route path="/outbound" element={<MovementPage kind="outbound" />} />
+              <Route path="/home" element={<p>ダッシュボード</p>} />
+            </Routes>
+          </MemoryRouter>
+        </FlashProvider>
+      </QueryClientProvider>,
+    )
+
+    const kind = await screen.findByRole("combobox", { name: "種類" })
+    expect(within(kind).queryByRole("option", { name: "棚卸し" })).toBeNull()
+    expect(within(kind).getByRole("option", { name: "出庫" })).toBeTruthy()
+  })
+
   it("出庫は単価欄を出さず、単価は送らない", async () => {
     const user = userEvent.setup()
     renderPage()
@@ -204,7 +256,7 @@ describe("入庫の複数行", () => {
     expect(screen.queryByText("空欄のときは、物品の税抜単価を使います。")).toBeNull()
     expect(screen.getByRole("textbox", { name: "数量" })).toBeTruthy()
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "品名" }), "2")
     await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
     await user.selectOptions(screen.getByRole("combobox", { name: "部署" }), "1")
     await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
@@ -220,14 +272,14 @@ describe("入庫の複数行", () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole("button", { name: "保存" })
-    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "品名" }), "2")
     await user.selectOptions(screen.getByRole("combobox", { name: "保管場所" }), "3")
     await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
     await user.click(screen.getByRole("button", { name: "空にする" }))
 
     const flash = screen.getByRole("button", { name: "入力を空にしました" })
     expect(flash.className).toContain("flash-bar--delete")
-    expect((screen.getByRole("combobox", { name: "物品名" }) as HTMLSelectElement).value).toBe("")
+    expect((screen.getByRole("combobox", { name: "品名" }) as HTMLSelectElement).value).toBe("")
     expect((screen.getByRole("combobox", { name: "保管場所" }) as HTMLSelectElement).value).toBe("")
     expect((screen.getByRole("textbox", { name: "数量" }) as HTMLInputElement).value).toBe("")
     expect(JSON.parse(localStorage.getItem("dsk-stockers.drafts") ?? "{}")).toEqual({})
@@ -247,7 +299,7 @@ describe("入庫の複数行", () => {
     expect(screen.getByText("在庫数は変わりません。税抜単価は物品の単価を記録に写します。")).toBeTruthy()
 
     await user.selectOptions(screen.getByRole("combobox", { name: "内容" }), "defect")
-    await user.selectOptions(screen.getByRole("combobox", { name: "物品名" }), "2")
+    await user.selectOptions(screen.getByRole("combobox", { name: "品名" }), "2")
     await user.type(screen.getByRole("textbox", { name: "数量" }), "2")
     await user.type(screen.getByRole("textbox", { name: "備考（任意）" }), "箱が潰れていた")
     expect(screen.queryByText("在庫数は変わりません。記録する税抜単価は 120 円です。")).toBeNull()

@@ -21,6 +21,7 @@ class MovementEntry
     @occurred_on = parse_date(@params[:occurred_on])
     lines = Array(@params[:lines])
     @errors << "行を入力してください" if lines.empty?
+    @errors << "棚卸しは1件につき1つの物品です" if kind == "stocktake" && lines.length > 1
     return failure if @errors.any?
 
     supplier_name = TextNormalizer.strip_text(@params[:supplier_name])
@@ -35,7 +36,9 @@ class MovementEntry
 
     movements = []
     warnings = []
+    before_pairs = []
     @company.with_lock do
+      apply_stocktake_deltas(built) if kind == "stocktake"
       if kind == "warehouse_return"
         apply_return_limits(built)
       else
@@ -45,6 +48,7 @@ class MovementEntry
         raise ActiveRecord::Rollback
       end
 
+      before_pairs = ReorderAlert.capture(@company, built.map { |line| [line[:item], line[:location]] })
       warnings = stock_warnings(kind, built)
       batch_id = SecureRandom.uuid
       built.each do |line|
@@ -73,6 +77,7 @@ class MovementEntry
     end
     return failure if @errors.any?
 
+    ReorderAlert.deliver(@company, ReorderAlert.crossed(before_pairs))
     Result.new(movements: movements, warnings: warnings, errors: [])
   end
 
@@ -109,7 +114,7 @@ class MovementEntry
   end
 
   def prepare_fixed_department(kind)
-    return if kind == "inbound" || admin?
+    return if kind == "inbound" || kind == "stocktake" || admin?
 
     ids = @user.membership.department_ids
     @fixed_department = @company.departments.active.find_by(id: ids.first) if ids.length == 1
@@ -134,10 +139,16 @@ class MovementEntry
   def build_line(line, kind)
     item = @company.items.active.find_by(id: line[:item_id])
     location = @company.storage_locations.active.find_by(id: line[:storage_location_id])
-    @errors << "物品名を選択してください" if item.nil?
+    @errors << "品名を選択してください" if item.nil?
     @errors << "保管場所を選択してください" if location.nil?
-    quantity = parse_quantity(line[:quantity])
-    excluded_price = parse_price(line[:unit_price], item) if item && kind != "warehouse_return"
+    quantity = kind == "stocktake" ? parse_actual(line[:quantity]) : parse_quantity(line[:quantity])
+    excluded_price = if item.nil? || kind == "warehouse_return"
+      nil
+    elsif kind == "stocktake"
+      item.unit_price || 0
+    else
+      parse_price(line[:unit_price], item)
+    end
     department = find_department(line[:department_id], kind)
     purpose = find_purpose(line[:purpose_id], kind)
     {
@@ -151,6 +162,16 @@ class MovementEntry
       tax_name: nil,
       tax_rate: nil
     }
+  end
+
+  def parse_actual(raw)
+    text = raw.to_s.strip
+    value = BigDecimal(text) if text.match?(/\A\d+(\.\d{1,3})?\z/)
+    if value.nil? || value > BigDecimal("9999999.999")
+      @errors << "実数は0以上、小数第3位までの数で入力してください"
+      return nil
+    end
+    value
   end
 
   def parse_quantity(raw)
@@ -173,7 +194,7 @@ class MovementEntry
   end
 
   def find_department(raw, kind)
-    if kind == "inbound"
+    if kind == "inbound" || kind == "stocktake"
       @errors << "部署は出庫だけに記録します" if raw.present?
       return nil
     end
@@ -252,7 +273,22 @@ class MovementEntry
     end
   end
 
+  # 入力された実数を、その日付の残りとの差に置き換える。差がなければ記録しない。
+  def apply_stocktake_deltas(built)
+    line = built.first
+    return if line.nil? || line[:item].nil? || line[:location].nil? || line[:quantity].nil? || @occurred_on.nil?
+
+    balance = StockBalance.through(@company, line[:item].id, line[:location].id, @occurred_on)
+    delta = line[:quantity] - balance
+    if delta.zero?
+      @errors << "#{line[:item].name}（#{line[:location].name}）の実数は、この日付の残りと同じです。"
+      return
+    end
+    line[:quantity] = delta
+  end
+
   def stock_warnings(kind, built)
+    return stocktake_warning(built) if kind == "stocktake"
     return [] unless kind == "outbound"
 
     deltas = Hash.new(0)
@@ -270,6 +306,17 @@ class MovementEntry
       location = built.find { |line| line[:location]&.id == location_id }[:location]
       "#{item.name}（#{location.name}）の在庫が不足します。この記録の後の在庫は#{DecimalText.format(remaining)}です。"
     end
+  end
+
+  def stocktake_warning(built)
+    line = built.first
+    return [] if line.nil? || line[:item].nil? || line[:location].nil? || line[:quantity].nil?
+
+    current = StockBalance.for(@company, line[:item].id, line[:location].id)
+    remaining = current + line[:quantity]
+    return [] if remaining >= 0
+
+    ["#{line[:item].name}（#{line[:location].name}）の在庫が不足します。この記録の後の在庫は#{DecimalText.format(remaining)}です。"]
   end
 
   # 入力された税抜単価を、記録日の税率で税込単価にする。会社のロックの中で行う。
@@ -290,7 +337,7 @@ class MovementEntry
   end
 
   def tax_amounts(line)
-    included = TaxAmount.included_amount(line[:unit_price], line[:quantity])
+    included = TaxAmount.included_amount(line[:unit_price], line[:quantity].abs)
     TaxAmount.split(tax_included: included, rate: line[:tax_rate])
   end
 end

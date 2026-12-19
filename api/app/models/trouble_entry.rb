@@ -66,6 +66,7 @@ class TroubleEntry
     return failure if @errors.any?
 
     movements = []
+    before_pairs = []
     @company.with_lock do
       source = @company.movements.lock.find_by(id: @params[:source_movement_id], kind: "trouble")
       if source.nil?
@@ -93,10 +94,17 @@ class TroubleEntry
       end
       raise ActiveRecord::Rollback if @errors.any?
 
+      before_pairs = [{
+        item: line[:item],
+        location: line[:location],
+        before_quantity: stock,
+        before_point: line[:item].reorder_point
+      }]
       movements << save_movement(line, kind: "stock_reduction", reason: source.trouble_reason, staff: nil, supplier_name: nil, note: note, source: source)
     end
     return failure if @errors.any?
 
+    ReorderAlert.deliver(@company, ReorderAlert.crossed(before_pairs))
     Result.new(movements: movements, warnings: [], errors: [])
   end
 
@@ -130,7 +138,7 @@ class TroubleEntry
     raw = raw || {}
     reject_purpose(raw)
     item = @company.items.active.find_by(id: raw[:item_id])
-    @errors << "物品名を選択してください" if item.nil?
+    @errors << "品名を選択してください" if item.nil?
     location = find_location(raw[:storage_location_id])
     {
       item: item,
@@ -147,7 +155,7 @@ class TroubleEntry
     raw = raw || {}
     reject_purpose(raw)
     if raw[:item_id].blank?
-      @errors << "物品名を選択してください"
+      @errors << "品名を選択してください"
     elsif raw[:item_id].to_i != source.item_id
       @errors << "物品はトラブル記録と同じものにしてください"
     end

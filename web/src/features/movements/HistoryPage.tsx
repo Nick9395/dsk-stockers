@@ -224,7 +224,7 @@ function HistoryTable({ role }: { role: CurrentUser["user"]["role"] }) {
                 <tr>
                   <SortHeader column={sortColumns[0]} sort={sort} direction={direction} onSort={toggleSort} />
                   <th>種類</th>
-                  <th>物品名</th>
+                  <th>品名</th>
                   <SortHeader column={sortColumns[1]} sort={sort} direction={direction} onSort={toggleSort} />
                   <SortHeader column={sortColumns[3]} sort={sort} direction={direction} onSort={toggleSort} />
                   <th>保管場所</th>
@@ -364,6 +364,7 @@ function kindChoices(canSeeDeletions: boolean) {
     { value: "inbound", label: "入庫" },
     { value: "outbound", label: "出庫" },
     { value: "warehouse_return", label: "倉庫へもどす" },
+    { value: "stocktake", label: "棚卸し" },
     { value: "trouble", label: "トラブル記録" },
     { value: "stock_reduction", label: "在庫を減らす" },
   ]

@@ -38,6 +38,7 @@ class Api::ItemsController < ApplicationController
     end
 
     if item
+      notify_reorder_point(item, nil)
       render json: { item: item_json(item) }, status: :created
     else
       render_errors(messages)
@@ -48,8 +49,10 @@ class Api::ItemsController < ApplicationController
     item = find_item
     return unless item
 
+    before_point = item.reorder_point
     item.assign_attributes(item_attributes)
     if item.save
+      notify_reorder_point(item, before_point)
       render json: { item: item_json(item) }
     else
       render_errors(item.errors.map(&:full_message))
@@ -67,6 +70,23 @@ class Api::ItemsController < ApplicationController
   end
 
   private
+
+  def notify_reorder_point(item, before_point)
+    return if before_point == item.reorder_point
+
+    pairs = item.company.storage_locations.active.map do |location|
+      quantity = StockBalance.for(item.company, item.id, location.id)
+      {
+        item: item,
+        location: location,
+        before_quantity: quantity,
+        before_point: before_point,
+        after_quantity: quantity,
+        after_point: item.reorder_point
+      }
+    end
+    ReorderAlert.deliver(item.company, ReorderAlert.crossed(pairs))
+  end
 
   def find_item
     item = current_user.company.items.active.find_by(id: params[:id])

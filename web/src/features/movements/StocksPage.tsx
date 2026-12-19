@@ -63,7 +63,7 @@ export function StocksPage() {
             <table className="stock-table">
               <thead>
                 <tr>
-                  <th>物品名</th>
+                  <th>品名</th>
                   <th>保管場所</th>
                   <th>残り</th>
                   <th>発注点</th>

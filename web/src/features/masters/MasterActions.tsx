@@ -7,11 +7,15 @@ export const masterButtonClass =
 export function MasterActions({
   createTo,
   createLabel,
+  importTo,
+  importLabel,
   backTo,
   backLabel,
 }: {
   createTo: string
   createLabel: string
+  importTo?: string
+  importLabel?: string
   backTo: string
   backLabel: string
 }) {
@@ -20,6 +24,11 @@ export function MasterActions({
       <Link className={masterButtonClass} to={createTo}>
         {createLabel}
       </Link>
+      {importTo && importLabel ? (
+        <Link className={masterButtonClass} to={importTo}>
+          {importLabel}
+        </Link>
+      ) : null}
       <Link className={masterButtonClass} to={backTo}>
         {backLabel}
       </Link>

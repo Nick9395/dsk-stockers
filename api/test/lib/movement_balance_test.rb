@@ -34,6 +34,23 @@ class MovementBalanceTest < ActiveSupport::TestCase
     assert_equal({}, MovementBalance.after_all(company, []))
   end
 
+  test "棚卸しの数量は符号のまま在庫に足す" do
+    company = Company.create!(code: "balance02")
+    user = User.create!(email: "balance2@example.com", password: "password12", password_confirmation: "password12")
+    tax_name = company.tax_rate_names.first
+    gloves = company.items.create!(name: "手袋", kind: "consumable", unit: "箱", tax_rate_name: tax_name)
+    south = company.storage_locations.create!(name: "倉庫南")
+    date = Date.new(2026, 9, 1)
+
+    inbound = record(company, user, gloves, south, "inbound", "10", date)
+    down = record(company, user, gloves, south, "stocktake", "-4", date)
+    up = record(company, user, gloves, south, "stocktake", "1", date)
+
+    assert_equal BigDecimal("10"), MovementBalance.after(inbound)
+    assert_equal BigDecimal("6"), MovementBalance.after(down)
+    assert_equal BigDecimal("7"), MovementBalance.after(up)
+  end
+
   private
 
   def record(company, user, item, location, kind, quantity, date)

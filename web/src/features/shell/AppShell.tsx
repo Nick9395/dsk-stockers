@@ -5,7 +5,7 @@ import { ApiError, api, type CurrentUser } from "../../lib/api"
 import { clearDrafts } from "../masters/draft"
 import { useFlash } from "./flash"
 import { HintTip } from "./HintTip"
-import { PageHeaderProvider, usePageHeaderState } from "./pageHeader"
+import { PageHeaderProvider, useHeaderSearch, usePageHeaderState } from "./pageHeader"
 import { workLinks } from "./workLinks"
 import "../auth/auth.css"
 import "./shell.css"
@@ -80,6 +80,7 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
   const [open, setOpen] = useState(false)
   const { show } = useFlash()
   const header = usePageHeaderState()
+  const search = useHeaderSearch()
   const links = workLinks(user.role)
   const accountName = user.display_name || user.login_id || user.email
 
@@ -115,8 +116,8 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
 
   return (
     <div className="app-shell">
-      <header className="app-top">
-        <div className="relative z-10 max-w-[40%]" ref={menuRef}>
+      <header className={header.searchLabel ? "app-top app-top--with-search" : "app-top"}>
+        <div className={`app-top__account relative max-w-[40%] ${open ? "z-30" : "z-10"}`} ref={menuRef}>
           <button
             type="button"
             className="max-w-full cursor-pointer truncate border-0 bg-white px-2 py-1 text-left text-sm text-heading hover:bg-heading hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-heading"
@@ -141,8 +142,8 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
           ) : null}
         </div>
         {header.title ? (
-          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-            <div className="flex max-w-[70%] items-center gap-3 bg-white px-2">
+          <div className="app-top__center">
+            <div className="app-top__label">
               <div className="flex min-w-0 items-center gap-1.5">
                 <h1 className="truncate text-base font-semibold tracking-wide text-heading">{header.title}</h1>
                 {header.hint ? (
@@ -152,6 +153,15 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
                 ) : null}
               </div>
               {header.count ? <p className="shrink-0 text-base text-heading">{header.count}</p> : null}
+              {search.label ? (
+                <input
+                  className="field-compact app-top__search"
+                  aria-label={search.label}
+                  placeholder="🔍 検索"
+                  value={search.query}
+                  onChange={(event) => search.setQuery(event.target.value)}
+                />
+              ) : null}
             </div>
           </div>
         ) : null}
