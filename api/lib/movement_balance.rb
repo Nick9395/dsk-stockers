@@ -45,7 +45,9 @@ module MovementBalance
   def signed_quantity_sql
     added = quoted_kinds(ADDED_KINDS)
     removed = quoted_kinds(REMOVED_KINDS)
-    "CASE WHEN kind IN (#{added}) THEN quantity WHEN kind IN (#{removed}) THEN -quantity ELSE 0 END"
+    stocktake = Movement.connection.quote("stocktake")
+    # 棚卸しの数量は、実数からその日付の残りを引いた差。増やすときは正、減らすときは負。
+    "CASE WHEN kind IN (#{added}) THEN quantity WHEN kind IN (#{removed}) THEN -quantity WHEN kind = #{stocktake} THEN quantity ELSE 0 END"
   end
   private_class_method :signed_quantity_sql
 

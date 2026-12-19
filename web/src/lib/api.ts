@@ -77,6 +77,42 @@ export async function api<T>(path: string, options: RequestOptions = {}, retried
   return data as T
 }
 
+export async function apiForm<T>(path: string, body: FormData, retried = false): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "X-CSRF-Token": await ensureCsrfToken(),
+  }
+  const response = await fetch(apiUrl(path), {
+    method: "POST",
+    credentials: requestCredentials(),
+    headers,
+    body,
+  })
+  if (response.status === 403 && !retried) {
+    csrfToken = null
+    return apiForm<T>(path, body, true)
+  }
+  const text = await response.text()
+  const data = text ? (JSON.parse(text) as { errors?: string[] }) : null
+  if (!response.ok) {
+    throw new ApiError(response.status, data?.errors ?? ["操作に失敗しました。もう一度お試しください。"])
+  }
+  return data as T
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await fetch(apiUrl(path), {
+    credentials: requestCredentials(),
+    headers: { Accept: "*/*" },
+  })
+  if (!response.ok) {
+    const text = await response.text()
+    const data = text ? (JSON.parse(text) as { errors?: string[] }) : null
+    throw new ApiError(response.status, data?.errors ?? ["操作に失敗しました。もう一度お試しください。"])
+  }
+  return response.blob()
+}
+
 export type CurrentUser = {
   user: {
     email: string | null
@@ -122,7 +158,7 @@ export type NamedRecord = {
   name: string
 }
 
-export type MovementKind = "inbound" | "outbound" | "warehouse_return" | "trouble" | "stock_reduction"
+export type MovementKind = "inbound" | "outbound" | "warehouse_return" | "stocktake" | "trouble" | "stock_reduction"
 
 export type TroubleReason = "shortage" | "defect" | "wrong_delivery" | "failure"
 
@@ -207,5 +243,6 @@ export type MovementContext = {
     balance: string
   }[]
   current_quantity: string
+  balance_on: string | null
   return_quote: { unit_price: number | null; returnable: string } | null
 }

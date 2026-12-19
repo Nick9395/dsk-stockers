@@ -56,9 +56,10 @@ class DashboardSummary
 
     added = quantity_sums(%w[inbound warehouse_return])
     removed = quantity_sums(%w[outbound stock_reduction])
+    stocktakes = quantity_sums(%w[stocktake])
     items.flat_map do |item|
       locations.filter_map do |location|
-        quantity = (added[[item.id, location.id]] || 0) - (removed[[item.id, location.id]] || 0)
+        quantity = (added[[item.id, location.id]] || 0) - (removed[[item.id, location.id]] || 0) + (stocktakes[[item.id, location.id]] || 0)
         next if quantity >= item.reorder_point
 
         {

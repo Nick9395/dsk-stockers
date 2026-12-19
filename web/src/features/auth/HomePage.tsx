@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Link, Navigate } from "react-router"
 import { usePageHeader } from "../shell/pageHeader"
 import { api, type CurrentUser, type HistoryEntry, type MovementKind, type TroubleReason } from "../../lib/api"
 import { HistoryDetail } from "../movements/HistoryDetail"
-import { movementKindLabel, troubleReasonLabel } from "../movements/labels"
+import { movementKindLabel, movementQuantityText, troubleReasonLabel } from "../movements/labels"
 import {
   CONTRIBUTION_WEEKDAYS,
   contributionLevel,
@@ -13,6 +13,17 @@ import {
   weekMonthLabel,
   type ContributionCell,
 } from "./dashboard"
+import {
+  askForAlerts,
+  bindGrantedSubscription,
+  dismissAlertPrompt,
+  notificationPermission,
+  pruneDismissedKeys,
+  readDismissedShortageKeys,
+  shortageKey,
+  shouldAskForAlerts,
+  type AlertPermission,
+} from "./stockAlerts"
 import "../shell/shell.css"
 
 type DashboardLatest = {
@@ -118,15 +129,62 @@ function shortageText(row: Shortage) {
 }
 
 function ShortageList({ rows }: { rows: Shortage[] }) {
+  const keys = rows.map(shortageKey)
+  const keyList = keys.join(",")
+  const [permission, setPermission] = useState<AlertPermission>(notificationPermission)
+  const [dismissed, setDismissed] = useState(readDismissedShortageKeys)
+  const [asking, setAsking] = useState(false)
+
+  useEffect(() => {
+    void bindGrantedSubscription()
+  }, [])
+
+  useEffect(() => {
+    const current = keyList === "" ? [] : keyList.split(",")
+    setDismissed((previous) => {
+      const pruned = pruneDismissedKeys(previous, current)
+      if (sameShortageKeys(previous, pruned)) return previous
+      if (pruned) dismissAlertPrompt(pruned)
+      return pruned
+    })
+  }, [keyList])
+
+  function hidePrompt() {
+    dismissAlertPrompt(keys)
+    setDismissed(keys)
+  }
+
   return (
     <section className="dashboard-shortage">
       <h2 className="dashboard-heading">通知</h2>
+      {shouldAskForAlerts(permission, keys, dismissed) ? (
+        <p className="dashboard-shortage__ask">
+          <button
+            type="button"
+            className="dashboard-shortage__ask-text"
+            disabled={asking}
+            onClick={() => {
+              setAsking(true)
+              void askForAlerts().then((next) => {
+                setPermission(next)
+                if (next === "default") hidePrompt()
+                setAsking(false)
+              })
+            }}
+          >
+            発注点を下回ったときに、この端末へ知らせます。
+          </button>
+          <button type="button" className="dashboard-shortage__ask-close" aria-label="通知の案内を閉じる" onClick={hidePrompt}>
+            閉じる
+          </button>
+        </p>
+      ) : null}
       {rows.length === 0 ? (
         <p className="dashboard-shortage__empty">発注点を下回った在庫はありません。</p>
       ) : (
         <ul className="dashboard-shortage__list">
           {rows.map((row) => (
-            <li key={`${row.item_id}-${row.storage_location_id}`} className="dashboard-shortage__line">
+            <li key={shortageKey(row)} className="dashboard-shortage__line">
               {shortageText(row)}
             </li>
           ))}
@@ -134,6 +192,11 @@ function ShortageList({ rows }: { rows: Shortage[] }) {
       )}
     </section>
   )
+}
+
+function sameShortageKeys(left: string[] | null, right: string[] | null) {
+  if (left === null || right === null) return left === right
+  return left.length === right.length && left.every((key, index) => key === right[index])
 }
 
 function DashboardDetail({ id, onClose }: { id: number; onClose: () => void }) {
@@ -186,10 +249,7 @@ function LatestList({ rows, onOpen }: { rows: DashboardLatest[]; onOpen: (id: nu
                 </p>
                 <p className="history-card__line">
                   <span className="history-card__item">{row.item_name}</span>
-                  <span className="history-card__quantity">
-                    {row.quantity}
-                    {row.unit}
-                  </span>
+                  <span className="history-card__quantity">{movementQuantityText(row.kind, row.quantity, row.unit)}</span>
                 </p>
               </button>
             </li>
@@ -204,7 +264,7 @@ function LatestList({ rows, onOpen }: { rows: DashboardLatest[]; onOpen: (id: nu
               <tr>
                 <th>日付</th>
                 <th>種類</th>
-                <th>物品名</th>
+                <th>品名</th>
                 <th>数量</th>
                 <th>残り</th>
                 <th>保管場所</th>
@@ -228,10 +288,7 @@ function LatestList({ rows, onOpen }: { rows: DashboardLatest[]; onOpen: (id: nu
                   <td>{formatDashboardDate(row.occurred_on)}</td>
                   <td>{dashboardKind(row)}</td>
                   <td>{row.item_name}</td>
-                  <td>
-                    {row.quantity}
-                    {row.unit}
-                  </td>
+                  <td>{movementQuantityText(row.kind, row.quantity, row.unit)}</td>
                   <td>{row.balance === null ? "" : `${row.balance}${row.unit}`}</td>
                   <td>{row.storage_location_name ?? ""}</td>
                   <td>{row.staff_member_name ?? ""}</td>

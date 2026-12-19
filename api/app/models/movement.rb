@@ -1,5 +1,5 @@
 class Movement < ApplicationRecord
-  STOCK_KINDS = %w[inbound outbound warehouse_return].freeze
+  STOCK_KINDS = %w[inbound outbound warehouse_return stocktake].freeze
   KINDS = (STOCK_KINDS + %w[trouble stock_reduction]).freeze
   TROUBLE_REASONS = %w[shortage defect wrong_delivery failure].freeze
   REDUCTION_REASONS = %w[defect wrong_delivery].freeze

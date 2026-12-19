@@ -331,7 +331,7 @@ describe("履歴の単価", () => {
     expect(headers.map((header) => header.textContent?.replace(/[▲▼]/g, ""))).toEqual([
       "日付",
       "種類",
-      "物品名",
+      "品名",
       "数量",
       "残り",
       "保管場所",

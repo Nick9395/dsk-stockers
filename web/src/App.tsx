@@ -7,6 +7,7 @@ import { ResetPasswordPage } from "./features/auth/ResetPasswordPage"
 import { PlaceholderPage } from "./features/home/PlaceholderPage"
 import { TopPage } from "./features/home/TopPage"
 import { ItemFormPage } from "./features/masters/ItemFormPage"
+import { ItemImportPage } from "./features/masters/ItemImportPage"
 import { ItemsPage } from "./features/masters/ItemsPage"
 import { LocationFormPage } from "./features/masters/LocationFormPage"
 import { LocationsPage } from "./features/masters/LocationsPage"
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/accounts/:accountId" element={<AccountEditPage />} />
           <Route path="/items" element={<ItemsPage />} />
           <Route path="/items/new" element={<ItemFormPage />} />
+          <Route path="/items/import" element={<ItemImportPage />} />
           <Route path="/items/:itemId" element={<ItemFormPage />} />
           <Route path="/storage-locations" element={<LocationsPage />} />
           <Route path="/storage-locations/new" element={<LocationFormPage />} />

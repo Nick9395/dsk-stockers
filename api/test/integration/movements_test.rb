@@ -143,6 +143,8 @@ class MovementsTest < ActionDispatch::IntegrationTest
     assert_response :success
     post "/api/movements", params: inbound_params(item, location, "1"), as: :json
     assert_response :forbidden
+    post "/api/movements", params: inbound_params(item, location, "1").merge(kind: "stocktake"), as: :json
+    assert_response :forbidden
     post "/api/departments", params: { name: "新しい部署" }, as: :json
     assert_response :forbidden
 
@@ -206,7 +208,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
       post "/api/movements", params: inbound_params(item, location, "1"), as: :json
     end
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "物品名を選択してください"
+    assert_includes response.parsed_body["errors"], "品名を選択してください"
   end
 
   test "不正な数量と、入庫の部署と、出庫の仕入先は記録しない" do
@@ -473,7 +475,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
     assert_response :no_content
     post "/api/movements", params: inbound_params(item, location, "1"), as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "物品名を選択してください"
+    assert_includes response.parsed_body["errors"], "品名を選択してください"
     assert_equal 0, Movement.count
 
     delete "/api/storage_locations/#{location}"
@@ -826,6 +828,183 @@ class MovementsTest < ActionDispatch::IntegrationTest
     assert_equal [], response.parsed_body["stocks"]
   end
 
+  test "棚卸しは日付時点の残りと実数の差を記録する" do
+    sign_in_owner
+    department = create_name("/api/departments", "department", "特養")
+    location = create_name("/api/storage_locations", "storage_location", "倉庫南")
+    item = create_item("手袋", "標準", 120)
+    yesterday = Date.current - 1
+    today = Date.current
+
+    post "/api/movements", params: inbound_params(item, location, "20").merge(occurred_on: yesterday.iso8601), as: :json
+    assert_response :created
+    post "/api/movements", params: outbound_params(item, location, department, "5"), as: :json
+    assert_response :created
+    assert_equal "15", stock_quantity(item, location)
+
+    get "/api/movements/context", params: { item_id: item, storage_location_id: location, occurred_on: yesterday.iso8601 }
+    assert_response :success
+    assert_equal "20", response.parsed_body["balance_on"]
+    assert_equal "15", response.parsed_body["current_quantity"]
+
+    post "/api/movements", params: stocktake_params(item, location, "15", today), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "手袋（倉庫南）の実数は、この日付の残りと同じです。"
+
+    post "/api/movements", params: stocktake_params(item, location, "18", yesterday), as: :json
+    assert_response :created
+    assert_equal [], response.parsed_body["warnings"]
+    line = response.parsed_body["movements"][0]
+    assert_equal "stocktake", line["kind"]
+    assert_equal "-2", line["quantity"]
+    assert_equal 132, line["unit_price"]
+    assert_equal 264, line["tax_included_amount"]
+    assert_equal 240, line["tax_excluded_amount"]
+    assert_equal 24, line["tax_amount"]
+    assert_nil line["department_id"]
+    assert_nil line["purpose_id"]
+    assert_equal "13", stock_quantity(item, location)
+
+    get "/api/movements/history", params: { kind: "stocktake" }
+    assert_response :success
+    entry = response.parsed_body["entries"].find { |row| row["quantity"] == "-2" }
+    assert_equal "18", entry["balance"]
+    assert_equal 264, entry["tax_included_amount"]
+    assert_nil entry["department_name"]
+    assert_nil entry["purpose_name"]
+
+    get "/api/stocks"
+    assert_response :success
+    stock = response.parsed_body["stocks"].find { |row| row["item_id"] == item && row["storage_location_id"] == location }
+    assert_equal "13", stock["quantity"]
+
+    post "/api/movements", params: stocktake_params(item, location, "0", yesterday), as: :json
+    assert_response :created
+    warning = response.parsed_body["warnings"].first
+    assert_includes warning, "手袋（倉庫南）の在庫が不足します"
+    assert_includes warning, "-5"
+    assert_equal "-18", response.parsed_body.dig("movements", 0, "quantity")
+    assert_equal "-5", stock_quantity(item, location)
+
+    post "/api/movements", params: {
+      kind: "stocktake",
+      occurred_on: today.iso8601,
+      lines: [
+        { item_id: item, storage_location_id: location, quantity: "1" },
+        { item_id: item, storage_location_id: location, quantity: "1" }
+      ]
+    }, as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "棚卸しは1件につき1つの物品です"
+
+    post "/api/movements", params: stocktake_params(item, location, "1", today).merge(lines: [{ item_id: item, storage_location_id: location, quantity: "1", department_id: department }]), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "部署は出庫だけに記録します"
+
+    post "/api/movements", params: stocktake_params(item, location, "1", today).merge(lines: [{ item_id: item, storage_location_id: location, quantity: "1", purpose_id: department }]), as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "用途は出庫だけに記録します"
+  end
+
+  test "発注点未満へ変わった記録だけ通知し、送信失敗でも記録は残る" do
+    sign_in_owner(email: "alert-owner@example.com", company_code: "alert0001")
+    department = create_name("/api/departments", "department", "特養")
+    location = create_name("/api/storage_locations", "storage_location", "倉庫南")
+    item = create_item("手袋", "標準", 120)
+    post "/api/movements", params: inbound_params(item, location, "6"), as: :json
+    assert_response :created
+    update_reorder_point(item, "5")
+
+    with_alerts do |sent|
+      post "/api/movements", params: outbound_params(item, location, department, "1"), as: :json
+      assert_response :created
+      assert_equal [], sent
+    end
+
+    with_alerts do |sent|
+      post "/api/movements", params: outbound_params(item, location, department, "1"), as: :json
+      assert_equal ["手袋　倉庫南　残り4個　発注点5個"], sent
+    end
+
+    with_alerts do |sent|
+      post "/api/movements", params: outbound_params(item, location, department, "1"), as: :json
+      assert_equal [], sent
+    end
+
+    post "/api/movements", params: inbound_params(item, location, "2"), as: :json
+    assert_response :created
+    with_alerts do |sent|
+      post "/api/movements", params: outbound_params(item, location, department, "1"), as: :json
+      assert_equal ["手袋　倉庫南　残り4個　発注点5個"], sent
+    end
+
+    with_alerts do |sent|
+      update_reorder_point(item, "3")
+      assert_equal [], sent
+    end
+
+    with_alerts do |sent|
+      update_reorder_point(item, "5")
+      assert_equal ["手袋　倉庫南　残り4個　発注点5個"], sent
+    end
+
+    post "/api/movements", params: inbound_params(item, location, "2"), as: :json
+    assert_response :created
+    before_count = Movement.count
+    with_alert_failure do
+      post "/api/movements", params: outbound_params(item, location, department, "2"), as: :json
+    end
+    assert_response :created
+    assert_equal before_count + 1, Movement.count
+  end
+
+  test "記録を消して発注点未満になったら通知する" do
+    sign_in_owner(email: "alert-delete@example.com", company_code: "alert0002")
+    location = create_name("/api/storage_locations", "storage_location", "倉庫南")
+    item = create_item("手袋", "標準", 120)
+    post "/api/movements", params: inbound_params(item, location, "6"), as: :json
+    movement_id = response.parsed_body.dig("movements", 0, "id")
+    update_reorder_point(item, "5")
+
+    with_alerts do |sent|
+      delete "/api/movements/#{movement_id}"
+      assert_response :no_content
+      assert_equal ["手袋　倉庫南　残り0個　発注点5個"], sent
+    end
+  end
+
+  test "同じ端末の通知先はログイン中のアカウントに付け替える" do
+    sign_in_owner(email: "push-owner@example.com", company_code: "push0001")
+    get "/api/push_subscription"
+    assert_response :success
+    expected_key = ENV["VAPID_PUBLIC_KEY"].presence
+    if expected_key.nil?
+      assert_nil response.parsed_body["public_key"]
+    else
+      assert_equal expected_key, response.parsed_body["public_key"]
+    end
+
+    post "/api/push_subscription", params: { endpoint: "https://push.example/one", p256dh: "key", auth: "auth" }, as: :json
+    assert_response :no_content
+    owner = User.find_by!(email: "push-owner@example.com")
+    assert_equal owner.id, PushSubscription.find_by!(endpoint: "https://push.example/one").user_id
+
+    recorder_id = issue("recorder", "record001")
+    delete "/api/session"
+    post "/api/session", params: { company_code: "push0001", login_id: "record001", password: "password12" }, as: :json
+    assert_response :success
+    post "/api/push_subscription", params: { endpoint: "https://push.example/one", p256dh: "next", auth: "next" }, as: :json
+    assert_response :no_content
+    subscription = PushSubscription.find_by!(endpoint: "https://push.example/one")
+    assert_equal recorder_id, subscription.user_id
+    assert_equal "next", subscription.p256dh
+    assert_equal 1, PushSubscription.count
+
+    post "/api/push_subscription", params: { endpoint: "", p256dh: "", auth: "" }, as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "通知の登録内容が不足しています"
+  end
+
   private
 
   def sign_in_owner(email: "movement-owner@example.com", company_code: "movement01")
@@ -877,6 +1056,46 @@ class MovementsTest < ActionDispatch::IntegrationTest
     response.parsed_body.dig("item", "id")
   end
 
+  def with_alerts
+    sent = []
+    singleton = PushDelivery.singleton_class
+    original = PushDelivery.method(:send_bodies)
+    singleton.define_method(:send_bodies) { |_company, bodies| sent.concat(bodies) }
+    yield sent
+  ensure
+    singleton.define_method(:send_bodies, original)
+  end
+
+  def with_alert_failure
+    singleton = PushDelivery.singleton_class
+    original = PushDelivery.method(:send_bodies)
+    singleton.define_method(:send_bodies) { |*| raise "届かない" }
+    yield
+  ensure
+    singleton.define_method(:send_bodies, original)
+  end
+
+  def update_reorder_point(item_id, reorder_point)
+    item = Item.find(item_id)
+    patch "/api/items/#{item_id}", params: {
+      name: item.name,
+      kind: item.kind,
+      unit: item.unit,
+      tax_rate_name_id: item.tax_rate_name_id,
+      unit_price: item.unit_price,
+      reorder_point: reorder_point
+    }, as: :json
+    assert_response :success
+  end
+
+  def outbound_params(item, location, department, quantity)
+    {
+      kind: "outbound",
+      occurred_on: Date.current.iso8601,
+      lines: [{ item_id: item, storage_location_id: location, department_id: department, quantity: quantity }]
+    }
+  end
+
   def inbound_params(item, location, quantity)
     {
       kind: "inbound",
@@ -917,6 +1136,14 @@ class MovementsTest < ActionDispatch::IntegrationTest
       kind: "stock_reduction",
       occurred_on: Date.current.iso8601,
       source_movement_id: source_id,
+      lines: [{ item_id: item, storage_location_id: location, quantity: quantity }]
+    }
+  end
+
+  def stocktake_params(item, location, quantity, date)
+    {
+      kind: "stocktake",
+      occurred_on: date.iso8601,
       lines: [{ item_id: item, storage_location_id: location, quantity: quantity }]
     }
   end

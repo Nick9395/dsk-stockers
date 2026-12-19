@@ -62,10 +62,23 @@
   font-size: 0.875rem;
 }
 
+.import-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .auth-form input,
 .auth-form select,
 .auth-form textarea {
-  min-height: 48px;
+  min-height: var(--field-height);
   padding: 0 12px;
   border: 1px solid #111;
   border-radius: 0;
@@ -422,6 +435,46 @@ a.auth-form__submit {
 .master-cards > li > button:focus-visible {
   outline: 2px solid #111;
   outline-offset: -2px;
+}
+
+.master-cards .master-card__line,
+.master-table .master-card__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: #111;
+  font-size: 1rem;
+}
+
+.master-cards .master-card__line strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.master-table .master-card__line {
+  flex-wrap: wrap;
+}
+
+.master-card__meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.master-cards .item-match,
+.master-table .item-match {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid #111;
+  color: #111;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 16px;
 }
 
 .tax-rate-table {

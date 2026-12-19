@@ -1,6 +1,7 @@
 class Api::MovementsController < ApplicationController
   before_action :require_active_user
   before_action :require_inbound_editor, only: :create
+  before_action :require_stocktake_editor, only: :create
   before_action :require_stock_reducer, only: :create
 
   def index
@@ -39,9 +40,13 @@ class Api::MovementsController < ApplicationController
                           .to_a
                           .reverse
     balances = MovementBalance.after_all(current_user.company, recent)
+    balance_on = balance_on(item, location)
+    return if performed?
+
     render json: {
       recent: recent.map { |movement| recent_json(movement, balances) },
       current_quantity: DecimalText.format(StockBalance.for(current_user.company, item.id, location.id)),
+      balance_on: balance_on,
       return_quote: return_quote(item, location)
     }
   end
@@ -83,8 +88,10 @@ class Api::MovementsController < ApplicationController
       return render_errors(["この記録は削除できません"], status: :forbidden)
     end
 
-    current_user.company.with_lock do
-      movement = current_user.company.movements.lock.find_by(id: movement.id)
+    notices = []
+    company = current_user.company
+    company.with_lock do
+      movement = company.movements.lock.find_by(id: movement.id)
       if movement.nil?
         render_errors(["記録が見つかりません"], status: :not_found)
         next
@@ -93,7 +100,8 @@ class Api::MovementsController < ApplicationController
         render_errors(["在庫を減らした記録があるため、先にその記録を削除してください"])
         next
       end
-      current_user.company.movement_deletions.create!(
+      pair = alert_pair(movement)
+      company.movement_deletions.create!(
         deleted_by: current_user,
         kind: movement.kind,
         item_name: movement.item.name,
@@ -101,14 +109,36 @@ class Api::MovementsController < ApplicationController
         deleted_at: Time.current
       )
       movement.destroy!
+      notices = ReorderAlert.crossed([pair].compact)
     end
-    head :no_content unless performed?
+    return if performed?
+
+    ReorderAlert.deliver(company, notices)
+    head :no_content
   end
 
   private
 
+  def alert_pair(movement)
+    return if movement.storage_location_id.nil?
+    return unless Movement::STOCK_KINDS.include?(movement.kind) || movement.kind == "stock_reduction"
+
+    {
+      item: movement.item,
+      location: movement.storage_location,
+      before_quantity: StockBalance.for(movement.company, movement.item_id, movement.storage_location_id),
+      before_point: movement.item.reorder_point
+    }
+  end
+
   def require_inbound_editor
     return unless params[:kind].to_s == "inbound"
+
+    require_master_editor
+  end
+
+  def require_stocktake_editor
+    return unless params[:kind].to_s == "stocktake"
 
     require_master_editor
   end
@@ -117,6 +147,22 @@ class Api::MovementsController < ApplicationController
     return unless params[:kind].to_s == "stock_reduction"
 
     require_master_editor
+  end
+
+  def balance_on(item, location)
+    raw = params[:occurred_on].to_s.strip
+    return nil if raw.blank?
+
+    date = Date.iso8601(raw)
+    unless date.iso8601 == raw
+      render_errors(["日付を入力してください"])
+      return nil
+    end
+
+    DecimalText.format(StockBalance.through(current_user.company, item.id, location.id, date))
+  rescue ArgumentError, Date::Error
+    render_errors(["日付を入力してください"])
+    nil
   end
 
   def return_quote(item, location)

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 import type { HistoryEntry } from "../../lib/api"
 import { formatDisplayDate } from "../../lib/tokyoDate"
-import { movementKindLabel, troubleReasonLabel } from "./labels"
+import { movementKindLabel, movementQuantityText, troubleReasonLabel } from "./labels"
 
 export function historyKey(entry: HistoryEntry) {
   return `${entry.entry_type}-${entry.id}`
@@ -19,7 +19,8 @@ export function formatCardDate(value: string) {
 }
 
 export function quantityText(entry: HistoryEntry) {
-  return `${entry.quantity}${entry.unit}`
+  const kind = entry.entry_type === "deletion" || entry.kind === "deletion" ? entry.deleted_kind : entry.kind
+  return movementQuantityText(kind, entry.quantity, entry.unit)
 }
 
 export function moneyText(value: number | null) {
@@ -34,7 +35,7 @@ function detailRows(entry: HistoryEntry) {
     return [
       { label: "削除日", value: formatCardDate(entry.occurred_on) },
       { label: "元の種類", value: original },
-      { label: "物品名", value: entry.item_name },
+      { label: "品名", value: entry.item_name },
       { label: "数量", value: quantityText(entry) },
       { label: "削除した人", value: entry.deleted_by_name ?? "" },
     ]
@@ -43,7 +44,7 @@ function detailRows(entry: HistoryEntry) {
   const rows = [
     { label: "日付", value: formatCardDate(entry.occurred_on) },
     { label: "種類", value: kindText(entry) },
-    { label: "物品名", value: entry.item_name },
+    { label: "品名", value: entry.item_name },
     { label: "数量", value: quantityText(entry) },
   ]
   if (entry.kind !== "trouble") {
@@ -57,7 +58,7 @@ function detailRows(entry: HistoryEntry) {
   if (entry.kind !== "stock_reduction") rows.push({ label: "職員", value: entry.staff_member_name ?? "" })
   if (entry.kind === "inbound" || entry.kind === "trouble") rows.push({ label: "仕入先", value: entry.supplier_name ?? "" })
   if (entry.kind === "trouble" || entry.kind === "stock_reduction") rows.push({ label: "備考", value: entry.note ?? "" })
-  if (entry.kind === "inbound" || entry.kind === "outbound" || entry.kind === "warehouse_return") {
+  if (entry.kind === "inbound" || entry.kind === "outbound" || entry.kind === "warehouse_return" || entry.kind === "stocktake") {
     rows.push(
       { label: "単価", value: moneyText(entry.unit_price) },
       { label: "税区分", value: entry.tax_category ?? "" },

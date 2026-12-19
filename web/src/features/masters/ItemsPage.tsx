@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { useQuery } from "@tanstack/react-query"
 import { api, type Item } from "../../lib/api"
-import { usePageHeader } from "../shell/pageHeader"
+import { useHeaderSearch, usePageHeader } from "../shell/pageHeader"
 import { shortButtonClass } from "../users/actionButtons"
+import { itemCardMeta, itemMatchStamps, unitPriceText } from "./itemSearch"
 import { kindLabel } from "./labels"
 import { MasterActions } from "./MasterActions"
 import { MasterFrame } from "./MasterFrame"
@@ -30,7 +31,12 @@ function ItemListView() {
   })
   const [opened, setOpened] = useState<Item | null>(null)
   const count = items.data ? `${items.data.active_count} / ${items.data.limit} 件` : null
-  usePageHeader("物品", count)
+  const { query } = useHeaderSearch()
+  usePageHeader("物品", count, null, "品名など")
+  const rows = (items.data?.items ?? []).flatMap((item) => {
+    const stamps = itemMatchStamps(item, query)
+    return stamps === null ? [] : [{ item, stamps }]
+  })
 
   return (
     <div className="auth-page">
@@ -43,16 +49,23 @@ function ItemListView() {
           <>
             {items.data.items.length === 0 ? (
               <p className="auth-page__lead">物品はまだありません。</p>
+            ) : rows.length === 0 ? (
+              <p className="auth-page__lead">一致する物品はありません。</p>
             ) : (
               <>
                 <ul className="account-list master-cards">
-                  {items.data.items.map((item) => (
+                  {rows.map(({ item, stamps }) => (
                     <li key={item.id}>
                       <button type="button" data-item-id={item.id} onClick={() => setOpened(item)}>
-                        <strong>{item.name}</strong>
-                        <span>
-                          {item.unit} / {kindLabel[item.kind]} / {item.tax_rate_name}
+                        <span className="master-card__line">
+                          {stamps.map((label) => (
+                            <span key={label} className="item-match">
+                              {label}
+                            </span>
+                          ))}
+                          <strong>{item.name}</strong>
                         </span>
+                        <span className="master-card__meta">{itemCardMeta(item)}</span>
                       </button>
                     </li>
                   ))}
@@ -60,14 +73,15 @@ function ItemListView() {
                 <table className="master-table">
                   <thead>
                     <tr>
-                      <th>物品名</th>
+                      <th>品名</th>
                       <th>単位</th>
                       <th>管理種別</th>
+                      <th>税抜単価</th>
                       <th>税区分</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {items.data.items.map((item) => (
+                    {rows.map(({ item, stamps }) => (
                       <tr
                         key={item.id}
                         tabIndex={0}
@@ -80,9 +94,19 @@ function ItemListView() {
                           setOpened(item)
                         }}
                       >
-                        <td>{item.name}</td>
+                        <td>
+                          <span className="master-card__line">
+                            {stamps.map((label) => (
+                              <span key={label} className="item-match">
+                                {label}
+                              </span>
+                            ))}
+                            <span className="master-card__name">{item.name}</span>
+                          </span>
+                        </td>
                         <td>{item.unit}</td>
                         <td>{kindLabel[item.kind]}</td>
+                        <td>{unitPriceText(item.unit_price) ?? ""}</td>
                         <td>{item.tax_rate_name}</td>
                       </tr>
                     ))}
@@ -92,7 +116,7 @@ function ItemListView() {
             )}
           </>
         )}
-        <MasterActions createTo="/items/new" createLabel="物品を登録" backTo="/masters" backLabel="もどる" />
+        <MasterActions createTo="/items/new" createLabel="物品を登録" importTo="/items/import" importLabel="インポート" backTo="/masters" backLabel="もどる" />
       </div>
       {opened ? <ItemDetail item={opened} onClose={() => setOpened(null)} /> : null}
     </div>
@@ -101,7 +125,7 @@ function ItemListView() {
 
 function detailRows(item: Item) {
   return [
-    { label: "物品名", value: item.name },
+    { label: "品名", value: item.name },
     { label: "管理種別", value: kindLabel[item.kind] },
     { label: "単位", value: item.unit },
     { label: "税区分", value: item.tax_rate_name },

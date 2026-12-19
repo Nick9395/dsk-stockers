@@ -15,9 +15,10 @@ class StockList
 
     added = quantity_sums(%w[inbound warehouse_return])
     removed = quantity_sums(%w[outbound stock_reduction])
+    stocktakes = quantity_sums(%w[stocktake])
     items.flat_map do |item|
       locations.map do |location|
-        quantity = (added[[item.id, location.id]] || 0) - (removed[[item.id, location.id]] || 0)
+        quantity = (added[[item.id, location.id]] || 0) - (removed[[item.id, location.id]] || 0) + (stocktakes[[item.id, location.id]] || 0)
         {
           item_id: item.id,
           storage_location_id: location.id,

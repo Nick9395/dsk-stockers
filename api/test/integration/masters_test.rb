@@ -41,7 +41,7 @@ class MastersTest < ActionDispatch::IntegrationTest
     assert_response :created
     post "/api/items", params: item_params("手袋"), as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "この物品名はすでに使われています"
+    assert_includes response.parsed_body["errors"], "この品名はすでに使われています"
     post "/api/items", params: item_params("別の手袋", barcode: "4901"), as: :json
     assert_response :unprocessable_entity
     assert_includes response.parsed_body["errors"], "このバーコードはすでに使われています"
@@ -88,14 +88,14 @@ class MastersTest < ActionDispatch::IntegrationTest
     assert_equal 0, Item.count
   end
 
-  test "物品名は50文字まで、保管場所名は30文字まで保存できる" do
+  test "品名は50文字まで、保管場所名は30文字まで保存できる" do
     accept_owner("owner@example.com", "warehouse1")
     post "/api/items", params: item_params("あ" * 50), as: :json
     assert_response :created
 
     post "/api/items", params: item_params("あ" * 51), as: :json
     assert_response :unprocessable_entity
-    assert_includes response.parsed_body["errors"], "物品名は50文字以内で入力してください"
+    assert_includes response.parsed_body["errors"], "品名は50文字以内で入力してください"
     assert_equal 1, Item.count
 
     post "/api/storage_locations", params: { name: "い" * 30 }, as: :json

@@ -12,6 +12,8 @@ Rails.application.routes.draw do
     put "password", to: "passwords#update"
     resources :accounts, only: [:index, :show, :create, :update, :destroy]
     resources :items, only: [:index, :show, :create, :update, :destroy]
+    get "item_import_template", to: "item_imports#template"
+    post "item_imports", to: "item_imports#create"
     resources :storage_locations, only: [:index, :show, :create, :update, :destroy]
     resources :departments, only: [:index, :show, :create, :update, :destroy]
     resources :purposes, only: [:index, :show, :create, :update, :destroy]
@@ -30,6 +32,8 @@ Rails.application.routes.draw do
     get "department_staff", to: "department_staff#show"
     patch "department_staff", to: "department_staff#update"
     patch "profile", to: "profile#update"
+    get "push_subscription", to: "push_subscriptions#show"
+    post "push_subscription", to: "push_subscriptions#create"
   end
 
   get "up" => "rails/health#show", as: :rails_health_check
