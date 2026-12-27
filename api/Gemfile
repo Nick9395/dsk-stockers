@@ -23,10 +23,10 @@ gem "solid_queue"
 gem "solid_cable"
 
 # Reduces boot times through caching; required in config/boot.rb
-gem "bootsnap", require: false
+gem "bootsnap", ">= 1.27.1", require: false
 
 # Deploy this application anywhere as a Docker container [https://kamal-deploy.org]
-gem "kamal", require: false
+gem "kamal", ">= 2.13.0", require: false
 
 # Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
 gem "thruster", require: false
@@ -38,7 +38,8 @@ gem "image_processing", "~> 2.0"
 gem "rack-cors"
 
 # 発注点を下回ったときの端末通知。送信は記録の保存と同じリクエストで行う。
-gem "webpush"
+# webpush 1.1.0 は jwt 2 系に固定されるため、jwt 3 系を使う web-push を使う。
+gem "web-push"
 
 # 物品の一括登録で、Excel（.xlsx）を読む。
 gem "roo"
