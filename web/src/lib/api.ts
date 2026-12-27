@@ -228,6 +228,23 @@ export type TaxRateNameGroup = {
   rates: TaxRateRow[]
 }
 
+export type ItemRequest = {
+  id: number
+  kind: "unregistered_item" | "registered_barcode" | "other"
+  kind_label: string
+  requested_on: string
+  body: string
+  barcode: string | null
+  item_id: number | null
+  item_name: string | null
+  staff_member_id: number | null
+  staff_member_name: string | null
+  requester_name: string | null
+  status: "open" | "withdrawing" | "completed" | "dismissed" | "withdrawn"
+  withdrawal_on: string | null
+  withdrawal_reason: string
+}
+
 export type TaxQuote = {
   included_unit_price: number
   rate: number

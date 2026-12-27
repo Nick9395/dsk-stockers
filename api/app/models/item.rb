@@ -5,7 +5,7 @@ class Item < ApplicationRecord
   UNIT_MAX = 12
   CATEGORY_MAX = 50
   NUMBER_MAX = 50
-  BARCODE_MAX = 64
+  BARCODE_MAX = 255
   NOTE_MAX = 500
   PRICE_MAX = 99_999_999
   REORDER_MAX = BigDecimal("9999999.999")
@@ -20,9 +20,14 @@ class Item < ApplicationRecord
 
   before_validation :clear_blank_amounts
   validate :fields_must_be_usable
+  after_commit :fulfill_item_requests, on: [:create, :update]
 
   def self.limit
     LIMIT
+  end
+
+  def fulfill_item_requests
+    ItemRequest.fulfill_for_item(self)
   end
 
   def self.unique_error_message(error)

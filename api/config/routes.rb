@@ -12,6 +12,12 @@ Rails.application.routes.draw do
     put "password", to: "passwords#update"
     resources :accounts, only: [:index, :show, :create, :update, :destroy]
     resources :items, only: [:index, :show, :create, :update, :destroy]
+    resources :item_requests, only: [:index, :show, :create] do
+      member do
+        post :dismiss
+        post :confirm_withdrawal
+      end
+    end
     get "item_import_template", to: "item_imports#template"
     post "item_imports", to: "item_imports#create"
     resources :storage_locations, only: [:index, :show, :create, :update, :destroy]

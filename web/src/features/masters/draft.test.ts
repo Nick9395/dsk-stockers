@@ -3,6 +3,7 @@ import type { CurrentUser } from "../../lib/api"
 import {
   clearDrafts,
   pathAfterSignIn,
+  inboundDraftFromShortage,
   readMovementDraft,
   writeMovementDraft,
   type MovementDraft,
@@ -69,5 +70,16 @@ describe("入出庫の下書き", () => {
     clearDrafts(owner)
     expect(readMovementDraft(owner, "inbound")).toBeNull()
     expect(readMovementDraft(recorder, "outbound")?.path).toBe("/outbound")
+  })
+
+  it("発注点の通知から入庫の下書きを作る", () => {
+    expect(inboundDraftFromShortage({ item_id: 1, storage_location_id: 2, barcode: "TEBUKURO-L" }, "2026-12-28")).toMatchObject({
+      path: "/inbound",
+      recordKind: "inbound",
+      occurredOn: "2026-12-28",
+      barcode: "TEBUKURO-L",
+      lines: [{ itemId: "1", storageLocationId: "2", quantity: "", unitPrice: "" }],
+    })
+    expect(inboundDraftFromShortage({ item_id: 1, storage_location_id: 2, barcode: null }, "2026-12-28").barcode).toBe("")
   })
 })

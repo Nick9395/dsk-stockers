@@ -39,12 +39,13 @@ export type MovementLineDraft = {
 export type MovementDraft = {
   path: "/inbound" | "/outbound"
   updatedAt: number
-  recordKind?: "inbound" | "outbound" | "warehouse_return" | "stocktake" | "trouble"
+  recordKind?: "inbound" | "outbound" | "warehouse_return" | "stocktake" | "trouble" | "request"
   occurredOn: string
   staffMemberId: string
   supplierName: string
   troubleReason: string
   note?: string
+  barcode?: string
   lines: MovementLineDraft[]
 }
 
@@ -125,6 +126,34 @@ export function readMovementDraft(user: CurrentUser["user"], kind: "inbound" | "
 
 export function writeMovementDraft(user: CurrentUser["user"], kind: "inbound" | "outbound", draft: MovementDraft) {
   updateAccount(user, (current) => ({ ...current, [kind]: draft }))
+}
+
+// 発注点の通知から入庫へ進むとき、途中の入庫下書きをこの内容で置き換える。
+export function inboundDraftFromShortage(
+  row: { item_id: number; storage_location_id: number; barcode: string | null },
+  occurredOn: string,
+): MovementDraft {
+  return {
+    path: "/inbound",
+    updatedAt: Date.now(),
+    recordKind: "inbound",
+    occurredOn,
+    staffMemberId: "",
+    supplierName: "",
+    troubleReason: "",
+    note: "",
+    barcode: row.barcode ?? "",
+    lines: [
+      {
+        itemId: String(row.item_id),
+        storageLocationId: String(row.storage_location_id),
+        quantity: "",
+        unitPrice: "",
+        departmentId: "",
+        purposeId: "",
+      },
+    ],
+  }
 }
 
 export function clearMovementDraft(user: CurrentUser["user"], kind: "inbound" | "outbound") {

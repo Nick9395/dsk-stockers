@@ -23,6 +23,7 @@ import { TaxRatesPage } from "./features/tax/TaxRatesPage"
 import { MovementPage } from "./features/movements/MovementPage"
 import { AppShell } from "./features/shell/AppShell"
 import { FlashProvider } from "./features/shell/flash"
+import { MessageBoxProvider } from "./features/shell/messageBox"
 import { AccountEditPage } from "./features/users/AccountEditPage"
 import { AccountsPage } from "./features/users/AccountsPage"
 import { ProfilePage } from "./features/users/ProfilePage"
@@ -30,8 +31,9 @@ import { ProfilePage } from "./features/users/ProfilePage"
 export default function App() {
   return (
     <FlashProvider>
-      <Routes>
-        <Route path="/" element={<TopPage />} />
+      <MessageBoxProvider>
+        <Routes>
+          <Route path="/" element={<TopPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/login/:companyCode" element={<LoginPage />} />
         <Route path="/invitation/accept" element={<InvitationPage />} />
@@ -69,7 +71,8 @@ export default function App() {
           <Route path="/tax-rates/:rateId" element={<TaxRateFormPage />} />
           <Route path="/account" element={<ProfilePage />} />
         </Route>
-      </Routes>
+        </Routes>
+      </MessageBoxProvider>
     </FlashProvider>
   )
 }

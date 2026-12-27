@@ -500,4 +500,67 @@ describe("履歴の単価", () => {
     })
     expect(screen.getByRole("button", { name: formatDisplayDate("2026-08-20") }).textContent).toBe(formatDisplayDate("2026-08-20"))
   })
+
+  it("削除できる記録は確認のあと削除する", async () => {
+    const user = userEvent.setup()
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
+    api.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (path === "/me") {
+        return {
+          user: {
+            email: "owner@example.com",
+            login_id: null,
+            display_name: null,
+            role: "admin",
+            company_code: "company01",
+            department_ids: [],
+          },
+        }
+      }
+      if (path === "/departments") return { departments: [] }
+      if (path === "/storage_locations") return { storage_locations: [] }
+      if (path === "/movements/1" && options?.method === "DELETE") return undefined
+      if (path.startsWith("/movements/history")) {
+        return {
+          entries: [
+            {
+              entry_type: "movement",
+              id: 1,
+              kind: "inbound",
+              occurred_on: "2026-12-01",
+              item_name: "手袋",
+              unit: "箱",
+              quantity: "2",
+              storage_location_name: "倉庫南",
+              department_name: null,
+              purpose_name: null,
+              staff_member_name: null,
+              unit_price: 132,
+              tax_category: "標準",
+              tax_rate: 10,
+              tax_excluded_amount: 240,
+              tax_amount: 24,
+              tax_included_amount: 264,
+              supplier_name: "山田商店",
+              note: null,
+              recorded_by_name: "記録者",
+              balance: "2",
+              can_delete: true,
+              can_reduce: false,
+              deleted_by_name: null,
+            },
+          ],
+        }
+      }
+      throw new Error(path)
+    })
+    renderPage()
+    const table = await screen.findByRole("table")
+    await user.click(within(table).getByRole("button", { name: "削除" }))
+    expect(confirm).toHaveBeenCalledWith("この記録を削除します。")
+    await waitFor(() => {
+      expect(api).toHaveBeenCalledWith("/movements/1", { method: "DELETE" })
+    })
+    confirm.mockRestore()
+  })
 })
