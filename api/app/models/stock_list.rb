@@ -26,7 +26,8 @@ class StockList
           storage_location_name: location.name,
           unit: item.unit,
           quantity: DecimalText.format(quantity),
-          reorder_point: item.reorder_point.nil? ? nil : DecimalText.format(item.reorder_point)
+          reorder_point: item.reorder_point.nil? ? nil : DecimalText.format(item.reorder_point),
+          last_occurred_on: last_occurred_on(item.id, location.id)
         }
       end
     end
@@ -36,5 +37,23 @@ class StockList
 
   def quantity_sums(kinds)
     @company.movements.where(kind: kinds).group(:item_id, :storage_location_id).sum(:quantity)
+  end
+
+  # その保管場所の記録と、場所のないトラブル記録のうち、いちばん新しい日付。
+  def last_occurred_on(item_id, location_id)
+    dates = [located_last_ons[[item_id, location_id]], unlocated_last_ons[item_id]].compact
+    dates.max&.iso8601
+  end
+
+  def located_last_ons
+    @located_last_ons ||= @company.movements.where.not(storage_location_id: nil)
+                                          .group(:item_id, :storage_location_id)
+                                          .maximum(:occurred_on)
+  end
+
+  def unlocated_last_ons
+    @unlocated_last_ons ||= @company.movements.where(storage_location_id: nil)
+                                             .group(:item_id)
+                                             .maximum(:occurred_on)
   end
 end

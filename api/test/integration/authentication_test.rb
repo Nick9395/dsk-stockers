@@ -112,6 +112,74 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "ログイン失敗が続くとアカウントをロックする" do
+    _user, token = invite("lock@example.com")
+    accept(token, "lockcode1")
+    delete "/api/session"
+
+    20.times do
+      post "/api/session", params: { email: "lock@example.com", password: "wrong-password" }, as: :json
+      assert_response :unauthorized
+    end
+
+    post "/api/session", params: { email: "lock@example.com", password: "password12" }, as: :json
+    assert_response :unauthorized
+    assert_includes response.parsed_body["errors"], "ログインの失敗が続いたため、アカウントをロックしました"
+    assert User.find_by!(email: "lock@example.com").access_locked?
+  end
+
+  test "招待と再設定はパスワード確認が一致しないと受け付けない" do
+    _user, token = invite("confirm@example.com")
+    put "/api/invitation", params: {
+      invitation_token: token,
+      company_code: "confirm01",
+      password: "password12",
+      password_confirmation: "password99"
+    }, as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "パスワード（確認）が一致しません"
+    assert_nil User.find_by(email: "confirm@example.com")
+    assert_nil Company.find_by(code: "confirm01")
+
+    accept(token, "confirm01")
+    delete "/api/session"
+    ActionMailer::Base.deliveries.clear
+    post "/api/password", params: { email: "confirm@example.com" }, as: :json
+    reset_token = token_from_last_mail("reset_password_token")
+    put "/api/password", params: {
+      reset_password_token: reset_token,
+      password: "newpassword12",
+      password_confirmation: "newpassword99"
+    }, as: :json
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body["errors"], "パスワード（確認用）とパスワードの入力が一致しません"
+
+    post "/api/session", params: { email: "confirm@example.com", password: "password12" }, as: :json
+    assert_response :success
+  end
+
+  test "期限の切れた再設定リンクではパスワードを変えられない" do
+    _user, token = invite("resetlate@example.com")
+    accept(token, "resetlate")
+    delete "/api/session"
+    ActionMailer::Base.deliveries.clear
+    post "/api/password", params: { email: "resetlate@example.com" }, as: :json
+    reset_token = token_from_last_mail("reset_password_token")
+
+    travel 7.hours do
+      put "/api/password", params: {
+        reset_password_token: reset_token,
+        password: "newpassword12",
+        password_confirmation: "newpassword12"
+      }, as: :json
+      assert_response :unprocessable_entity
+      assert_includes response.parsed_body["errors"], "この再設定リンクは無効です。もう一度メールの送信からやり直してください。"
+    end
+
+    post "/api/session", params: { email: "resetlate@example.com", password: "password12" }, as: :json
+    assert_response :success
+  end
+
   test "同じ会社コードでは二人目を登録できない" do
     _first, first_token = invite("first@example.com")
     accept(first_token, "warehouse1")

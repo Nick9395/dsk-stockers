@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { emptyItemForm, writeItemDraft } from "./draft"
 import { FlashProvider } from "../shell/flash"
+import { MessageBoxProvider } from "../shell/messageBox"
 import { ItemFormPage } from "./ItemFormPage"
 import type { CurrentUser } from "../../lib/api"
 
@@ -27,18 +28,23 @@ vi.mock("../../lib/api", () => {
   return { ApiError, api }
 })
 
-function renderPage() {
+function renderPage(path = "/items/new") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={client}>
         <FlashProvider>
-          <MemoryRouter initialEntries={["/items/new"]}>
+          <MessageBoxProvider>
+          <MemoryRouter initialEntries={[path]}>
             <Routes>
               <Route path="/items/new" element={children} />
+              <Route path="/items/:itemId" element={children} />
               <Route path="/items" element={<p>物品一覧</p>} />
+              <Route path="/inbound" element={<p>入庫画面</p>} />
+              <Route path="/home" element={<p>ダッシュボード</p>} />
             </Routes>
           </MemoryRouter>
+          </MessageBoxProvider>
         </FlashProvider>
       </QueryClientProvider>
     )
@@ -136,5 +142,91 @@ describe("物品の税抜単価", () => {
     expect(await screen.findByDisplayValue("手袋")).toBeTruthy()
     expect((screen.getByRole("textbox", { name: "単位" }) as HTMLInputElement).value).toBe("箱")
     expect(screen.queryByDisplayValue("マスク")).toBeNull()
+  })
+})
+
+describe("物品のバーコード", () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    api.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (path === "/me") {
+        return {
+          user: {
+            email: "owner@example.com",
+            login_id: null,
+            display_name: null,
+            role: "admin",
+            company_code: "company01",
+            department_ids: [],
+          },
+        }
+      }
+      if (path === "/tax_rate_names") {
+        return { tax_rate_names: [{ id: 7, name: "標準", rates: [{ id: 1, rate: 10, effective_on: "2019-10-01" }] }] }
+      }
+      if (path.startsWith("/tax_quote")) return { included_unit_price: 132, rate: 10, tax_rate_name: "標準" }
+      if (path === "/item_requests/9") {
+        return {
+          item_request: {
+            id: 9,
+            kind: "unregistered_item",
+            kind_label: "未登録物品の登録依頼",
+            requested_on: "2026-12-20",
+            body: "",
+            barcode: "4901234567890",
+            item_id: null,
+            item_name: null,
+            staff_member_id: null,
+            staff_member_name: null,
+            requester_name: "ward0001",
+            status: "open",
+            withdrawal_on: null,
+            withdrawal_reason: "",
+          },
+        }
+      }
+      if (path === "/items" && options?.method === "POST") return { item: { id: 8, barcode: "NEWCODE" } }
+      throw new Error(path)
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    api.mockReset()
+  })
+
+  it("依頼から開くとバーコードを入れ、違う値で保存するときは確認する", async () => {
+    const user = userEvent.setup()
+    renderPage("/items/new?request=9&barcode=4901234567890")
+    expect(await screen.findByDisplayValue("4901234567890")).toBeTruthy()
+    await user.type(screen.getByRole("textbox", { name: "品名" }), "手袋")
+    await user.type(screen.getByRole("textbox", { name: "単位" }), "箱")
+    await user.selectOptions(screen.getByRole("combobox", { name: "税区分" }), "7")
+    await user.clear(screen.getByRole("textbox", { name: "バーコード（空欄可）" }))
+    await user.type(screen.getByRole("textbox", { name: "バーコード（空欄可）" }), "OTHERCODE")
+    await user.click(screen.getByRole("button", { name: "登録" }))
+    expect(await screen.findByText("登録依頼されたバーコードと異なります。このまま保存しますか？ 未登録物品の登録依頼の通知は残ります。")).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "はい" }))
+    expect(api).toHaveBeenCalledWith(
+      "/items",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.objectContaining({ barcode: "OTHERCODE" }),
+      }),
+    )
+    expect(await screen.findByText("ダッシュボード")).toBeTruthy()
+  })
+
+  it("入出庫から来た登録は、保存後に入庫へ戻る", async () => {
+    const user = userEvent.setup()
+    renderPage("/items/new?barcode=NEWCODE&returnTo=/inbound")
+    expect(await screen.findByDisplayValue("NEWCODE")).toBeTruthy()
+    await user.type(screen.getByRole("textbox", { name: "品名" }), "手袋")
+    await user.type(screen.getByRole("textbox", { name: "単位" }), "箱")
+    await user.selectOptions(screen.getByRole("combobox", { name: "税区分" }), "7")
+    await user.click(screen.getByRole("button", { name: "登録" }))
+    expect(await screen.findByText("入庫画面")).toBeTruthy()
+    expect(sessionStorage.getItem("dsk-scan-item")).toBe("8")
   })
 })

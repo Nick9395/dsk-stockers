@@ -1,0 +1,97 @@
+.barcode-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.barcode-field__row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.barcode-field__row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.barcode-field__camera {
+  display: inline-flex;
+  flex: 0 0 48px;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  min-height: 48px;
+  border: 1px solid #111;
+  background: #111;
+  color: #fff;
+  cursor: pointer;
+}
+
+.barcode-field__camera:hover {
+  border-color: #333;
+  background: #333;
+}
+
+.camera-scan {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 64px 16px 24px;
+  background: rgb(17 17 17 / 40%);
+  overflow: auto;
+}
+
+.camera-scan__panel {
+  width: min(100%, 32rem);
+  padding: 24px;
+  border: 1px solid #111;
+  background: #fff;
+  color: #111;
+}
+
+.camera-scan__title {
+  margin: 0 0 16px;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.camera-scan__video {
+  display: block;
+  width: 100%;
+  max-height: 60svh;
+  background: #111;
+}
+
+.camera-scan__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 48px;
+  margin: 24px auto 0;
+  padding: 8px 16px;
+  border: 1px solid #111;
+  background: #111;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.barcode-clip {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}

@@ -1,8 +1,14 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Link, Navigate } from "react-router"
+import { Link, Navigate, useNavigate } from "react-router"
 import { usePageHeader } from "../shell/pageHeader"
-import { api, type CurrentUser, type HistoryEntry, type MovementKind, type TroubleReason } from "../../lib/api"
+import { api, type CurrentUser, type HistoryEntry, type ItemRequest, type MovementKind, type TroubleReason } from "../../lib/api"
+import { displayBarcode } from "../barcode/display"
+import { noticeDate, requestNoticeText } from "../requests/labels"
+import { useFlash } from "../shell/flash"
+import { canMaintainMasters, canRecordInbound } from "../users/labels"
+import { inboundDraftFromShortage, writeMovementDraft } from "../masters/draft"
+import { todayInTokyo } from "../../lib/tokyoDate"
 import { HistoryDetail } from "../movements/HistoryDetail"
 import { movementKindLabel, movementQuantityText, troubleReasonLabel } from "../movements/labels"
 import {
@@ -53,6 +59,7 @@ type Shortage = {
   unit: string
   quantity: string
   reorder_point: string
+  barcode: string | null
 }
 
 type MovementLists = {
@@ -75,6 +82,7 @@ function dashboardKind(row: DashboardLatest) {
 export function HomePage() {
   const [year, setYear] = useState<number | null>(null)
   const [openedId, setOpenedId] = useState<number | null>(null)
+  const [openedRequestId, setOpenedRequestId] = useState<number | null>(null)
   const me = useQuery({
     queryKey: ["me"],
     queryFn: () => api<CurrentUser>("/me"),
@@ -93,6 +101,12 @@ export function HomePage() {
     retry: false,
     placeholderData: keepPreviousData,
   })
+  const requests = useQuery({
+    queryKey: ["item-requests"],
+    queryFn: () => api<{ item_requests: ItemRequest[] }>("/item_requests"),
+    enabled: me.data !== undefined,
+    retry: false,
+  })
 
   if (me.isPending) {
     return (
@@ -109,14 +123,29 @@ export function HomePage() {
   return (
     <div className="auth-page">
       <div className="auth-page__panel auth-page__panel--wide dashboard-panel">
-        {movements.isPending ? <p className="auth-page__lead">読み込み中</p> : null}
+        {movements.isPending || requests.isPending ? <p className="auth-page__lead">読み込み中</p> : null}
         {movements.isError ? <p className="auth-page__lead">履歴を読み込めませんでした。</p> : null}
+        {requests.isError ? <p className="auth-page__lead">依頼を読み込めませんでした。</p> : null}
         {movements.data ? (
           <>
-            <ShortageList rows={movements.data.shortages} />
+            <ShortageList
+              rows={movements.data.shortages}
+              requests={requests.data?.item_requests ?? []}
+              recorder={me.data.user.role === "recorder"}
+              canOpenInbound={canRecordInbound(me.data.user.role)}
+              user={me.data.user}
+              onOpenRequest={setOpenedRequestId}
+            />
             <LatestList rows={movements.data.latest} onOpen={setOpenedId} />
             <ContributionCalendar contribution={movements.data.contribution} onSelectYear={setYear} />
             {openedId !== null ? <DashboardDetail id={openedId} onClose={() => setOpenedId(null)} /> : null}
+            {openedRequestId !== null ? (
+              <RequestDetail
+                id={openedRequestId}
+                staff={canMaintainMasters(me.data.user.role)}
+                onClose={() => setOpenedRequestId(null)}
+              />
+            ) : null}
           </>
         ) : null}
       </div>
@@ -128,7 +157,22 @@ function shortageText(row: Shortage) {
   return `${row.item_name}　${row.storage_location_name}　残り${row.quantity}${row.unit}　発注点${row.reorder_point}${row.unit}`
 }
 
-function ShortageList({ rows }: { rows: Shortage[] }) {
+function ShortageList({
+  rows,
+  requests,
+  recorder,
+  canOpenInbound,
+  user,
+  onOpenRequest,
+}: {
+  rows: Shortage[]
+  requests: ItemRequest[]
+  recorder: boolean
+  canOpenInbound: boolean
+  user: CurrentUser["user"]
+  onOpenRequest: (id: number) => void
+}) {
+  const navigate = useNavigate()
   const keys = rows.map(shortageKey)
   const keyList = keys.join(",")
   const [permission, setPermission] = useState<AlertPermission>(notificationPermission)
@@ -152,6 +196,11 @@ function ShortageList({ rows }: { rows: Shortage[] }) {
   function hidePrompt() {
     dismissAlertPrompt(keys)
     setDismissed(keys)
+  }
+
+  function openInbound(row: Shortage) {
+    writeMovementDraft(user, "inbound", inboundDraftFromShortage(row, todayInTokyo()))
+    navigate("/inbound")
   }
 
   return (
@@ -179,13 +228,30 @@ function ShortageList({ rows }: { rows: Shortage[] }) {
           </button>
         </p>
       ) : null}
+      {requests.length > 0 ? (
+        <ul className="dashboard-shortage__list">
+          {requests.map((request) => (
+            <li key={`request-${request.id}`}>
+              <button type="button" className="dashboard-request" onClick={() => onOpenRequest(request.id)}>
+                {requestNoticeText(request, recorder)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {rows.length === 0 ? (
         <p className="dashboard-shortage__empty">発注点を下回った在庫はありません。</p>
       ) : (
         <ul className="dashboard-shortage__list">
           {rows.map((row) => (
             <li key={shortageKey(row)} className="dashboard-shortage__line">
-              {shortageText(row)}
+              {canOpenInbound ? (
+                <button type="button" className="dashboard-shortage__open" onClick={() => openInbound(row)}>
+                  {shortageText(row)}
+                </button>
+              ) : (
+                shortageText(row)
+              )}
             </li>
           ))}
         </ul>
@@ -197,6 +263,129 @@ function ShortageList({ rows }: { rows: Shortage[] }) {
 function sameShortageKeys(left: string[] | null, right: string[] | null) {
   if (left === null || right === null) return left === right
   return left.length === right.length && left.every((key, index) => key === right[index])
+}
+
+function RequestDetail({
+  id,
+  staff,
+  onClose,
+}: {
+  id: number
+  staff: boolean
+  onClose: () => void
+}) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { show } = useFlash()
+  const query = useQuery({
+    queryKey: ["item-request", id],
+    queryFn: () => api<{ item_request: ItemRequest }>(`/item_requests/${id}`),
+    retry: false,
+  })
+  const request = query.data?.item_request
+  const withdrawing = request?.status === "withdrawing"
+
+  async function dismissNotice() {
+    try {
+      await api(`/item_requests/${id}/dismiss`, { method: "POST" })
+      await queryClient.invalidateQueries({ queryKey: ["item-requests"] })
+      onClose()
+    } catch {
+      show("通知を削除できませんでした。もう一度お試しください。", "failure")
+    }
+  }
+
+  async function confirmWithdrawal() {
+    try {
+      await api(`/item_requests/${id}/confirm_withdrawal`, { method: "POST" })
+      await queryClient.invalidateQueries({ queryKey: ["item-requests"] })
+      onClose()
+    } catch {
+      show("取り下げを確認できませんでした。もう一度お試しください。", "failure")
+    }
+  }
+
+  function processRequest() {
+    if (!request) return
+    if (request.kind === "unregistered_item") {
+      navigate(`/items/new?request=${request.id}${request.barcode ? `&barcode=${encodeURIComponent(request.barcode)}` : ""}`)
+      return
+    }
+    if (request.kind === "registered_barcode" && request.item_id) {
+      navigate(`/items/${request.item_id}?request=${request.id}${request.barcode ? `&barcode=${encodeURIComponent(request.barcode)}` : ""}`)
+    }
+  }
+
+  const closeOnOutside = withdrawing && staff
+
+  return (
+    <div
+      className="history-detail"
+      onMouseDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        if (closeOnOutside) void confirmWithdrawal()
+        else if (!withdrawing) onClose()
+      }}
+    >
+      <div className="history-detail__panel" role="dialog" aria-modal="true" aria-labelledby="request-detail-title">
+        <h2 id="request-detail-title" className="history-detail__title">
+          依頼の詳細
+        </h2>
+        {query.isError || (!query.isPending && !request) ? <p className="auth-page__lead">依頼を読み込めませんでした。</p> : null}
+        {query.isPending ? <p className="auth-page__lead">読み込み中</p> : null}
+        {request ? (
+          <dl className="history-detail__list">
+            <div>
+              <dt>要件</dt>
+              <dd>{withdrawing ? "依頼の取り下げ" : request.kind === "other" ? "その他" : request.kind_label}</dd>
+            </div>
+            <div>
+              <dt>日付</dt>
+              <dd>{noticeDate((withdrawing ? request.withdrawal_on : request.requested_on) ?? request.requested_on)}</dd>
+            </div>
+            <div>
+              <dt>職員</dt>
+              <dd>{request.staff_member_name ?? ""}</dd>
+            </div>
+            <div>
+              <dt>{withdrawing ? "取り下げ理由" : "内容"}</dt>
+              <dd>{withdrawing ? request.withdrawal_reason : request.body}</dd>
+            </div>
+            <div>
+              <dt>バーコード</dt>
+              <dd>{displayBarcode(request.barcode)}</dd>
+            </div>
+            <div>
+              <dt>対象物品</dt>
+              <dd>{request.item_name ?? ""}</dd>
+            </div>
+          </dl>
+        ) : null}
+        <div className="history-detail__actions">
+          {staff && request && !withdrawing && request.kind !== "other" ? (
+            <button className="history-detail__close" type="button" onClick={processRequest}>
+              処理する
+            </button>
+          ) : null}
+          {staff && request && !withdrawing ? (
+            <button className="history-detail__close" type="button" onClick={() => void dismissNotice()}>
+              通知を削除
+            </button>
+          ) : null}
+          {staff && withdrawing ? (
+            <button className="history-detail__close" type="button" onClick={() => void confirmWithdrawal()}>
+              確認
+            </button>
+          ) : null}
+          {withdrawing && staff ? null : (
+            <button className="history-detail__close" type="button" onClick={onClose}>
+              閉じる
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function DashboardDetail({ id, onClose }: { id: number; onClose: () => void }) {

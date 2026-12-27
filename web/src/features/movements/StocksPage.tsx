@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
+import { useState } from "react"
 import { api } from "../../lib/api"
+import { formatDisplayDate } from "../../lib/tokyoDate"
 import { usePageHeader } from "../shell/pageHeader"
+import { defaultStockSort, sortStockRows, stockSortOptions, type StockSort } from "./stockSort"
 import "../auth/auth.css"
 import "../shell/shell.css"
 
@@ -12,6 +15,7 @@ type StockRow = {
   unit: string
   quantity: string
   reorder_point: string | null
+  last_occurred_on: string | null
 }
 
 function quantityText(row: StockRow) {
@@ -23,15 +27,44 @@ function reorderText(row: StockRow) {
   return `${row.reorder_point}${row.unit}`
 }
 
+function lastUpdatedText(row: StockRow) {
+  if (row.last_occurred_on === null) return ""
+  return formatDisplayDate(row.last_occurred_on)
+}
+
+function StockSortSelect({
+  sort,
+  onChange,
+}: {
+  sort: StockSort
+  onChange: (sort: StockSort) => void
+}) {
+  return (
+    <select
+      className="box-border h-[var(--field-height-compact)] cursor-pointer border border-heading bg-white px-2 text-base font-normal text-heading"
+      aria-label="並べ替え"
+      value={sort}
+      onChange={(event) => onChange(event.target.value as StockSort)}
+    >
+      {stockSortOptions.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 export function StocksPage() {
   const stocks = useQuery({
     queryKey: ["stocks"],
     queryFn: () => api<{ stocks: StockRow[] }>("/stocks"),
     retry: false,
   })
+  const [sort, setSort] = useState<StockSort>(defaultStockSort)
   const count = stocks.data ? `${stocks.data.stocks.length} 件` : null
   usePageHeader("在庫", count)
-  const rows = stocks.data?.stocks ?? []
+  const rows = sortStockRows(stocks.data?.stocks ?? [], sort)
 
   return (
     <div className="auth-page">
@@ -41,6 +74,9 @@ export function StocksPage() {
         {stocks.data && rows.length === 0 ? <p className="auth-page__lead">在庫はまだありません。</p> : null}
         {stocks.data && rows.length > 0 ? (
           <>
+            <div className="stock-sort stock-sort--page">
+              <StockSortSelect sort={sort} onChange={setSort} />
+            </div>
             <ul className="stock-cards">
               {rows.map((row, index) => {
                 const continued = index > 0 && rows[index - 1].item_id === row.item_id
@@ -63,10 +99,16 @@ export function StocksPage() {
             <table className="stock-table">
               <thead>
                 <tr>
-                  <th>品名</th>
+                  <th>
+                    <span className="stock-table__name">
+                      品名
+                      <StockSortSelect sort={sort} onChange={setSort} />
+                    </span>
+                  </th>
                   <th>保管場所</th>
                   <th>残り</th>
                   <th>発注点</th>
+                  <th>最終更新日</th>
                 </tr>
               </thead>
               <tbody>
@@ -78,6 +120,7 @@ export function StocksPage() {
                       <td>{row.storage_location_name}</td>
                       <td>{quantityText(row)}</td>
                       <td>{reorderText(row)}</td>
+                      <td>{lastUpdatedText(row)}</td>
                     </tr>
                   )
                 })}

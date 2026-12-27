@@ -69,7 +69,8 @@ class DashboardSummary
           storage_location_name: location.name,
           unit: item.unit,
           quantity: DecimalText.format(quantity),
-          reorder_point: DecimalText.format(item.reorder_point)
+          reorder_point: DecimalText.format(item.reorder_point),
+          barcode: item.barcode
         }
       end
     end

@@ -1,8 +1,13 @@
 import type { FormEvent } from "react"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate, useParams } from "react-router"
-import { api, type CurrentUser, type Item, type TaxRateNameGroup } from "../../lib/api"
+import { useNavigate, useParams, useSearchParams } from "react-router"
+import { api, type CurrentUser, type Item, type ItemRequest, type TaxRateNameGroup } from "../../lib/api"
+import { BarcodeField } from "../barcode/BarcodeField"
+import { normalizeBarcode } from "../barcode/display"
+import { clearScanReturn, readScanReturn, writeScanItem } from "../barcode/scanReturn"
+import { useBarcodeTarget } from "../barcode/ScannerProvider"
+import { useMessageBox } from "../shell/messageBox"
 import { ErrorList } from "../auth/LoginPage"
 import {
   clearItemDraft,
@@ -31,9 +36,16 @@ export function ItemFormPage() {
 
 function ItemForm({ user }: { user: CurrentUser["user"] }) {
   const { itemId } = useParams()
+  const [searchParams] = useSearchParams()
   const isNew = itemId === undefined
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const requestId = searchParams.get("request")
+  const queryBarcode = searchParams.get("barcode") ?? ""
+  const returnTo = searchParams.get("returnTo")
+  const scanReturn = readScanReturn()
+  const afterSaveTo = requestId ? "/home" : returnTo === "/inbound" || returnTo === "/outbound" ? returnTo : scanReturn?.path ?? "/items"
+  const backTo = afterSaveTo
   const existing = useQuery({
     queryKey: ["item", itemId],
     queryFn: () => api<{ item: Item }>(`/items/${itemId}`),
@@ -45,11 +57,18 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
     queryFn: () => api<{ tax_rate_names: TaxRateNameGroup[] }>("/tax_rate_names"),
     retry: false,
   })
+  const request = useQuery({
+    queryKey: ["item-request", requestId],
+    queryFn: () => api<{ item_request: ItemRequest }>(`/item_requests/${requestId}`),
+    enabled: requestId !== null,
+    retry: false,
+  })
   const [values, setValues] = useState<ItemFormValues>(emptyItemForm)
   const [hydrated, setHydrated] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const { show, dismiss } = useFlash()
+  const { confirm } = useMessageBox()
   const dirty = useRef(false)
   const path = isNew ? "/items/new" : `/items/${itemId}`
   usePageHeader(isNew ? "登録" : "物品を変更")
@@ -57,15 +76,24 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
   useEffect(() => {
     if (hydrated) return
     if (!isNew && !existing.data) return
+    if (requestId && request.isPending) return
     const draft = readItemDraft(user)
     const sameForm = draft !== null && (isNew ? draft.id === null : draft.id === Number(itemId))
+    let next = emptyItemForm()
     if (sameForm && draft) {
-      setValues(normalizeItemForm(draft.values))
+      next = normalizeItemForm(draft.values)
     } else if (!isNew && existing.data) {
-      setValues(valuesFromItem(existing.data.item))
+      next = valuesFromItem(existing.data.item)
     }
+    const incoming = normalizeBarcode(queryBarcode || request.data?.item_request.barcode || "")
+    if (incoming !== "" && next.barcode.trim() === "") {
+      next = { ...next, barcode: incoming }
+    } else if (requestId && incoming !== "" && !(sameForm && draft && draft.values.barcode.trim() !== "")) {
+      next = { ...next, barcode: incoming }
+    }
+    setValues(next)
     setHydrated(true)
-  }, [existing.data, hydrated, isNew, itemId, user])
+  }, [existing.data, hydrated, isNew, itemId, queryBarcode, request.data, request.isPending, requestId, user])
 
   useEffect(() => {
     if (!hydrated || !dirty.current) return
@@ -81,7 +109,12 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
     })
   }, [hydrated, isNew, itemId, path, user, values])
 
-  if (!isNew && existing.isPending) {
+  useBarcodeTarget((code) => {
+    dirty.current = true
+    setValues((current) => ({ ...current, barcode: code }))
+  }, hydrated)
+
+  if ((!isNew && existing.isPending) || (requestId !== null && request.isPending)) {
     return (
       <div className="auth-page">
         <p className="auth-page__lead">読み込み中</p>
@@ -94,7 +127,7 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
       <div className="auth-page">
         <div className="auth-page__panel">
           <p className="auth-page__lead">物品が見つかりません。</p>
-          <MasterBackButton to="/items" />
+          <MasterBackButton to={backTo} />
         </div>
       </div>
     )
@@ -110,15 +143,34 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
     setSubmitting(true)
     setErrors([])
     dismiss()
+    const requested = normalizeBarcode(request.data?.item_request.barcode ?? queryBarcode)
+    const saving = normalizeBarcode(values.barcode)
+    if (requestId && requested !== "" && saving !== requested) {
+      const kind = request.data?.item_request.kind
+      const message =
+        kind === "registered_barcode"
+          ? "登録依頼されたバーコードと異なります。このまま保存しますか？ 登録済み物品のバーコード登録依頼の通知は残ります。"
+          : "登録依頼されたバーコードと異なります。このまま保存しますか？ 未登録物品の登録依頼の通知は残ります。"
+      const accepted = await confirm(message)
+      if (!accepted) {
+        setSubmitting(false)
+        return
+      }
+    }
     try {
-      await api(isNew ? "/items" : `/items/${itemId}`, {
+      const saved = await api<{ item: Item }>(isNew ? "/items" : `/items/${itemId}`, {
         method: isNew ? "POST" : "PATCH",
         body: values,
       })
       clearItemDraft(user)
       await queryClient.invalidateQueries({ queryKey: ["items"] })
+      await queryClient.invalidateQueries({ queryKey: ["item-requests"] })
       show("保存しました", "create")
-      navigate("/items")
+      if (afterSaveTo === "/inbound" || afterSaveTo === "/outbound") {
+        writeScanItem(saved.item.id)
+        clearScanReturn()
+      }
+      navigate(afterSaveTo)
     } catch (error) {
       reportActionError(error, "物品を保存できませんでした。もう一度お試しください。", setErrors, show)
     } finally {
@@ -195,17 +247,19 @@ function ItemForm({ user }: { user: CurrentUser["user"] }) {
             管理番号（空欄可）
             <input value={values.management_number} onChange={(event) => change("management_number", event.target.value)} />
           </label>
-          <label>
-            バーコード（空欄可）
-            <input value={values.barcode} onChange={(event) => change("barcode", event.target.value)} />
-          </label>
+          <BarcodeField
+            id="item-barcode"
+            label="バーコード（空欄可）"
+            value={values.barcode}
+            onChange={(barcode) => change("barcode", barcode)}
+          />
           <label>
             備考（空欄可）
             <textarea value={values.note} onChange={(event) => change("note", event.target.value)} />
           </label>
           <MasterFormActions
             submitLabel={isNew ? "登録" : "保存"}
-            backTo="/items"
+            backTo={backTo}
             submitting={submitting}
             deleteLabel={isNew ? undefined : "削除"}
             onDelete={isNew ? undefined : () => void remove()}

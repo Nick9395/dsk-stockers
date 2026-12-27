@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -52,6 +52,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
     t.index ["invitable_type", "invite_key_digest"], name: "index_devise_invitations_on_type_and_invite_key"
     t.index ["invitation_token"], name: "index_devise_invitations_on_invitation_token", unique: true
     t.index ["invited_by_type", "invited_by_id"], name: "index_devise_invitations_on_invited_by"
+  end
+
+  create_table "item_requests", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "staff_member_id"
+    t.bigint "item_id"
+    t.string "kind", null: false
+    t.date "requested_on", null: false
+    t.string "body", default: "", null: false
+    t.string "barcode"
+    t.string "status", default: "open", null: false
+    t.date "withdrawal_on"
+    t.string "withdrawal_reason", default: "", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id", "status"], name: "index_item_requests_on_company_id_and_status"
+    t.index ["company_id"], name: "index_item_requests_on_company_id"
+    t.index ["item_id"], name: "index_item_requests_on_item_id"
+    t.index ["staff_member_id"], name: "index_item_requests_on_staff_member_id"
+    t.index ["user_id"], name: "index_item_requests_on_user_id"
   end
 
   create_table "items", force: :cascade do |t|
@@ -235,6 +256,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
   end
 
   add_foreign_key "departments", "companies"
+  add_foreign_key "item_requests", "companies"
+  add_foreign_key "item_requests", "items"
+  add_foreign_key "item_requests", "staff_members"
+  add_foreign_key "item_requests", "users"
   add_foreign_key "items", "companies"
   add_foreign_key "items", "tax_rate_names"
   add_foreign_key "membership_departments", "departments"

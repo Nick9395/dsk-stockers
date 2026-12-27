@@ -24,6 +24,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
+  /* 上端のハイライトと下端の影で、帯を少し浮かせる */
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 1px 4px rgb(0 0 0 / 0.18);
 }
 
 .flash-bar:focus-visible {
@@ -31,14 +35,27 @@
   outline-offset: -4px;
 }
 
+/* 上を明るく、中央を基準色、下を濃くする。背景だけ少し透かし、文言は白のままにする。 */
 .flash-bar--create {
-  background: #00a35c;
+  background: linear-gradient(180deg, rgb(28 196 122 / 0.93) 0%, rgb(0 163 92 / 0.95) 46%, rgb(0 72 42 / 0.97) 100%);
+}
+
+.flash-bar--create:hover {
+  background: linear-gradient(180deg, rgb(52 210 140 / 0.93) 0%, rgb(18 184 106 / 0.95) 46%, rgb(0 92 54 / 0.97) 100%);
 }
 
 .flash-bar--delete {
-  background: #0053fa;
+  background: linear-gradient(180deg, rgb(70 130 255 / 0.93) 0%, rgb(0 83 250 / 0.95) 46%, rgb(0 32 130 / 0.97) 100%);
+}
+
+.flash-bar--delete:hover {
+  background: linear-gradient(180deg, rgb(98 150 255 / 0.93) 0%, rgb(26 102 255 / 0.95) 46%, rgb(12 48 156 / 0.97) 100%);
 }
 
 .flash-bar--failure {
-  background: #cc0000;
+  background: linear-gradient(180deg, rgb(240 48 48 / 0.93) 0%, rgb(204 0 0 / 0.95) 46%, rgb(110 0 0 / 0.97) 100%);
+}
+
+.flash-bar--failure:hover {
+  background: linear-gradient(180deg, rgb(248 78 78 / 0.93) 0%, rgb(219 20 20 / 0.95) 46%, rgb(136 0 0 / 0.97) 100%);
 }

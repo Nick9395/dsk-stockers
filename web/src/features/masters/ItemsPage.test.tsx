@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { MemoryRouter } from "react-router"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PageHeaderProvider, useHeaderSearch } from "../shell/pageHeader"
 import { ItemsPage } from "./ItemsPage"
 
@@ -92,6 +92,11 @@ describe("物品一覧", () => {
     })
   })
 
+  afterEach(() => {
+    cleanup()
+    api.mockReset()
+  })
+
   it("税抜単価を管理種別と税区分の間に出し、備考の一致はスタンプにする", async () => {
     const user = userEvent.setup()
     renderPage()
@@ -108,5 +113,46 @@ describe("物品一覧", () => {
     expect(screen.getAllByText("備考").length).toBeGreaterThan(0)
     expect(screen.getAllByText("電池").length).toBeGreaterThan(0)
     expect(screen.queryByText("1,200円")).toBeNull()
+  })
+
+  it("詳細にバーコードを出し、長い値は32文字で省略する", async () => {
+    const user = userEvent.setup()
+    const longBarcode = "A".repeat(33)
+    api.mockImplementation(async (path: string) => {
+      if (path === "/me") {
+        return {
+          user: {
+            email: "owner@example.com",
+            login_id: null,
+            display_name: null,
+            role: "admin",
+            company_code: "company01",
+            department_ids: [],
+          },
+        }
+      }
+      if (path === "/items") {
+        return {
+          items: [
+            { ...items[0], barcode: "TEBUKURO-L" },
+            { ...items[1], barcode: longBarcode },
+          ],
+          limit: 1000,
+          active_count: 2,
+        }
+      }
+      throw new Error(path)
+    })
+    renderPage()
+    const table = await screen.findByRole("table")
+    await user.click(within(table).getByText("手袋"))
+    const shortDialog = await screen.findByRole("dialog")
+    expect(within(shortDialog).getByText("バーコード").nextElementSibling?.textContent).toBe("TEBUKURO-L")
+    await user.click(within(shortDialog).getByRole("button", { name: "閉じる" }))
+
+    await user.click(within(table).getByText("電池"))
+    const longDialog = await screen.findByRole("dialog")
+    expect(within(longDialog).getByText("バーコード").nextElementSibling?.textContent).toBe(`${"A".repeat(32)}...`)
+    expect(within(longDialog).queryByText(longBarcode)).toBeNull()
   })
 })

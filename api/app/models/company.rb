@@ -9,6 +9,7 @@ class Company < ApplicationRecord
   has_many :movements, dependent: :restrict_with_exception
   has_many :movement_deletions, dependent: :destroy
   has_many :tax_rate_names, dependent: :destroy
+  has_many :item_requests, dependent: :destroy
 
   after_create :install_default_tax_rates
 

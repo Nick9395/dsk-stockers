@@ -1,8 +1,14 @@
 import type { FormEvent } from "react"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, Navigate } from "react-router"
-import { api, type CurrentUser, type Item, type Movement, type MovementContext, type MovementKind, type NamedRecord, type StorageLocation } from "../../lib/api"
+import { Link, Navigate, useNavigate } from "react-router"
+import { api, type CurrentUser, type Item, type ItemRequest, type Movement, type MovementContext, type MovementKind, type NamedRecord, type StorageLocation } from "../../lib/api"
+import { BarcodeField } from "../barcode/BarcodeField"
+import { BARCODE_MAX, normalizeBarcode } from "../barcode/display"
+import { takeScanItem, writeScanReturn } from "../barcode/scanReturn"
+import { useBarcodeTarget } from "../barcode/ScannerProvider"
+import { emptyRequestForm, RequestFields, type RequestFormValues } from "../requests/RequestFields"
+import { useMessageBox } from "../shell/messageBox"
 import { formatDisplayDate } from "../../lib/tokyoDate"
 import { ErrorList } from "../auth/LoginPage"
 import { DateField } from "../forms/DateField"
@@ -18,7 +24,7 @@ import "../auth/auth.css"
 import "../shell/shell.css"
 
 type Line = MovementLineDraft & { key: string }
-type RecordKind = Exclude<MovementKind, "stock_reduction">
+type RecordKind = Exclude<MovementKind, "stock_reduction"> | "request"
 
 const inboundPriceHint = "空欄のときは、物品の税抜単価を使います。"
 const troublePriceHint = "在庫数は変わりません。税抜単価は物品の単価を記録に写します。"
@@ -70,21 +76,34 @@ function allowedKinds(role: CurrentUser["user"]["role"]): RecordKind[] {
   kinds.push("outbound", "warehouse_return")
   if (canRecordInbound(role)) kinds.push("stocktake")
   kinds.push("trouble")
+  if (role === "recorder") kinds.push("request")
   return kinds
+}
+
+function recordKindLabel(kind: RecordKind) {
+  return kind === "request" ? "依頼" : movementKindLabel[kind]
+}
+
+function nextCount(current: string) {
+  if (current.trim() === "") return "1"
+  const value = Number(current)
+  if (!Number.isFinite(value)) return "1"
+  return String(value + 1)
 }
 
 function lineIsEmpty(line: Line) {
   return line.itemId === "" && line.storageLocationId === "" && line.quantity === "" && line.unitPrice === "" && line.purposeId === ""
 }
 
-function movementIsMeaningful(draft: MovementDraft, today: string, routeKind: RecordKind) {
+function movementIsMeaningful(draft: MovementDraft, today: string, routeKind: RecordKind, defaultLocationId: string) {
   if (draft.recordKind && draft.recordKind !== routeKind) return true
-  if (draft.occurredOn !== today || draft.staffMemberId !== "" || draft.supplierName.trim() !== "" || draft.troubleReason !== "" || (draft.note ?? "").trim() !== "") {
+  if (draft.occurredOn !== today || draft.staffMemberId !== "" || draft.supplierName.trim() !== "" || draft.troubleReason !== "" || (draft.note ?? "").trim() !== "" || (draft.barcode ?? "").trim() !== "") {
     return true
   }
   if (draft.lines.length !== 1) return true
   const line = draft.lines[0]
-  return [line.itemId, line.storageLocationId, line.quantity, line.unitPrice, line.departmentId, line.purposeId].some((value) => value !== "")
+  const locationId = line.storageLocationId === defaultLocationId ? "" : line.storageLocationId
+  return [line.itemId, locationId, line.quantity, line.unitPrice, line.departmentId, line.purposeId].some((value) => value !== "")
 }
 
 export function MovementPage({ kind }: { kind: "inbound" | "outbound" }) {
@@ -115,20 +134,25 @@ export function MovementPage({ kind }: { kind: "inbound" | "outbound" }) {
 
 function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKind: "inbound" | "outbound" }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const today = todayInput()
   const kinds = allowedKinds(user.role)
   const saved = readMovementDraft(user, routeKind)
   const [recordKind, setRecordKind] = useState<RecordKind>(routeKind)
-  usePageHeader(movementKindLabel[recordKind], null, recordKind === "trouble" ? troublePriceHint : null)
+  usePageHeader(recordKindLabel(recordKind), null, recordKind === "trouble" ? troublePriceHint : null)
   const [occurredOn, setOccurredOn] = useState(saved?.occurredOn || today)
   const [staffMemberId, setStaffMemberId] = useState(saved?.staffMemberId ?? "")
   const [supplierName, setSupplierName] = useState(saved?.supplierName ?? "")
   const [troubleReason, setTroubleReason] = useState(saved?.troubleReason ?? "")
   const [note, setNote] = useState(saved?.note ?? "")
   const [lines, setLines] = useState<Line[]>(() => initialLines(saved, user, routeKind))
+  const [barcode, setBarcode] = useState(saved?.barcode ?? "")
+  const [requestForm, setRequestForm] = useState<RequestFormValues>(emptyRequestForm)
+  const [requestReturnKind, setRequestReturnKind] = useState<RecordKind | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [warnings, setWarnings] = useState<string[]>([])
   const { show, dismiss } = useFlash()
+  const { confirm } = useMessageBox()
   const [reduceTo, setReduceTo] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const dirty = useRef(false)
@@ -162,6 +186,13 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
     queryFn: () => api<{ staff_members: NamedRecord[] }>("/staff_members"),
     retry: false,
   })
+  const requests = useQuery({
+    queryKey: ["item-requests"],
+    queryFn: () => api<{ item_requests: ItemRequest[] }>("/item_requests"),
+    enabled: user.role === "recorder",
+    retry: false,
+  })
+  const defaultLocationId = locations.data?.storage_locations.length === 1 ? String(locations.data.storage_locations[0].id) : ""
 
   useEffect(() => {
     if (!dirty.current) return
@@ -174,6 +205,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
       supplierName,
       troubleReason,
       note,
+      barcode,
       lines: lines.map((line) => ({
         itemId: line.itemId,
         storageLocationId: line.storageLocationId,
@@ -183,9 +215,29 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
         purposeId: line.purposeId,
       })),
     }
-    if (movementIsMeaningful(draft, today, routeKind)) writeMovementDraft(user, routeKind, draft)
+    if (movementIsMeaningful(draft, today, routeKind, defaultLocationId)) writeMovementDraft(user, routeKind, draft)
     else clearMovementDraft(user, routeKind)
-  }, [lines, note, occurredOn, recordKind, routeKind, staffMemberId, supplierName, today, troubleReason, user])
+  }, [barcode, defaultLocationId, lines, note, occurredOn, recordKind, routeKind, staffMemberId, supplierName, today, troubleReason, user])
+
+  useEffect(() => {
+    if (defaultLocationId === "") return
+    setLines((current) => current.map((line) => (line.storageLocationId === "" ? { ...line, storageLocationId: defaultLocationId } : line)))
+  }, [defaultLocationId])
+
+  useEffect(() => {
+    const itemId = takeScanItem()
+    if (itemId === null || !items.data) return
+    const item = items.data.items.find((candidate) => candidate.id === itemId)
+    if (!item) return
+    setLines((current) =>
+      current.map((line, index) =>
+        index === 0
+          ? { ...line, itemId: String(item.id), quantity: line.quantity === "" ? "1" : line.quantity }
+          : line,
+      ),
+    )
+    if (item.barcode) setBarcode(item.barcode)
+  }, [items.data])
 
   function touch() {
     dirty.current = true
@@ -203,7 +255,10 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
     setSupplierName("")
     setTroubleReason("")
     setNote("")
-    setLines([emptyLine()])
+    setLines([defaultLocationId === "" ? emptyLine() : { ...emptyLine(), storageLocationId: defaultLocationId }])
+    setBarcode("")
+    setRequestForm(emptyRequestForm())
+    setRequestReturnKind(null)
     setErrors([])
     setWarnings([])
     setReduceTo(null)
@@ -215,7 +270,57 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
     touch()
     setRecordKind(next)
     setLines((current) => current.slice(0, 1))
+    if (next === "request") {
+      setRequestForm(emptyRequestForm())
+      setRequestReturnKind(null)
+    }
   }
+
+  async function applyScan(raw: string) {
+    const code = normalizeBarcode(raw)
+    if (code === "") return
+    if (code.length > BARCODE_MAX) {
+      setErrors(["バーコードは255文字以内で入力してください"])
+      return
+    }
+    setBarcode(code)
+    if (recordKind === "request") {
+      setRequestForm((current) => ({ ...current, barcode: code }))
+      return
+    }
+    const item = items.data?.items.find((candidate) => candidate.barcode === code)
+    if (!item) {
+      if (canMaintainMasters(user.role)) {
+        writeScanReturn({ path: routeKind === "inbound" ? "/inbound" : "/outbound", recordKind })
+        navigate(`/items/new?barcode=${encodeURIComponent(code)}&returnTo=${routeKind === "inbound" ? "/inbound" : "/outbound"}`)
+        return
+      }
+      touch()
+      setRequestReturnKind(recordKind)
+      setRecordKind("request")
+      setRequestForm({ ...emptyRequestForm(), kind: "unregistered_item", barcode: code })
+      return
+    }
+
+    const line = lines[0]
+    if (line.itemId !== "" && line.itemId !== String(item.id)) {
+      const accepted = await confirm("読み取ったバーコードは別の物品です。切り替えてよろしいですか？")
+      if (!accepted) return
+      touch()
+      updateLine(line.key, { itemId: String(item.id), quantity: "1" })
+      return
+    }
+    touch()
+    if (line.itemId === String(item.id)) {
+      updateLine(line.key, { quantity: nextCount(line.quantity) })
+      return
+    }
+    updateLine(line.key, { itemId: String(item.id), quantity: line.quantity === "" ? "1" : line.quantity })
+  }
+
+  useBarcodeTarget((code) => {
+    void applyScan(code)
+  }, Boolean(items.data))
 
   function updateLine(key: string, patch: Partial<Line>) {
     touch()
@@ -224,6 +329,10 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
 
   async function save(event: FormEvent) {
     event.preventDefault()
+    if (recordKind === "request") {
+      await saveRequest()
+      return
+    }
     const filled = lines.filter((line) => !lineIsEmpty(line))
     if (filled.length === 0) {
       setErrors(["行を入力してください"])
@@ -267,10 +376,11 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
       setSupplierName("")
       setTroubleReason("")
       setNote("")
-      setLines([emptyLine()])
+      setLines([defaultLocationId === "" ? emptyLine() : { ...emptyLine(), storageLocationId: defaultLocationId }])
       setWarnings(result.warnings)
       show("記録しました。", "create")
       setReduceTo(reducible && created ? `/movements/${created.id}/reduce` : null)
+      setBarcode("")
       await queryClient.invalidateQueries({ queryKey: ["movements"] })
       await queryClient.invalidateQueries({ queryKey: ["movement-context"] })
       await queryClient.invalidateQueries({ queryKey: ["history"] })
@@ -282,11 +392,55 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
   }
 
   const departmentLocked = (recordKind === "outbound" || recordKind === "warehouse_return") && fixedDepartment && !departmentReady
-  const needsDepartments = recordKind !== "inbound" && recordKind !== "stocktake"
+  const needsDepartments = recordKind !== "inbound" && recordKind !== "stocktake" && recordKind !== "request"
   const departmentChoices = departmentChoicesFor(user, departments.data?.departments ?? [])
   const fixedDepartmentName = departments.data?.departments.find((department) => String(department.id) === fixedDepartmentId)?.name
-  const listsReady = items.data && locations.data && staff.data && (!needsDepartments || departments.data) && (recordKind !== "outbound" || purposes.data)
-  const listsFailed = items.isError || locations.isError || staff.isError || departments.isError || purposes.isError
+  const listsReady = items.data && locations.data && staff.data && (!needsDepartments || departments.data) && (recordKind !== "outbound" || purposes.data) && (recordKind !== "request" || requests.data)
+
+  async function saveRequest() {
+    if (requestForm.kind === "") {
+      setErrors(["要件を選んでください"])
+      return
+    }
+    if (requestForm.kind === "registered_barcode" && requestForm.itemId === "") {
+      setErrors(["物品を選んでください"])
+      return
+    }
+    if (requestForm.kind === "withdrawal" && requestForm.targetRequestId === "") {
+      setErrors(["取り下げる依頼を選んでください"])
+      return
+    }
+    setSubmitting(true)
+    setErrors([])
+    dismiss()
+    try {
+      await api("/item_requests", {
+        method: "POST",
+        body: {
+          kind: requestForm.kind,
+          requested_on: occurredOn,
+          staff_member_id: staffMemberId,
+          body: requestForm.body,
+          barcode: requestForm.barcode,
+          item_id: requestForm.itemId,
+          target_request_id: requestForm.targetRequestId,
+        },
+      })
+      await queryClient.invalidateQueries({ queryKey: ["item-requests"] })
+      show("依頼しました", "create")
+      setRequestForm(emptyRequestForm())
+      setBarcode("")
+      if (requestReturnKind) {
+        setRecordKind(requestReturnKind)
+        setRequestReturnKind(null)
+      }
+    } catch (error) {
+      reportActionError(error, "依頼できませんでした。もう一度お試しください。", setErrors, show)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  const listsFailed = items.isError || locations.isError || staff.isError || departments.isError || purposes.isError || requests.isError
 
   return (
     <div className="auth-page">
@@ -332,7 +486,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
                 >
                   {kinds.map((value) => (
                     <option key={value} value={value}>
-                      {movementKindLabel[value]}
+                      {recordKindLabel(value)}
                     </option>
                   ))}
                 </select>
@@ -366,6 +520,26 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
                 </select>
               </label>
             </div>
+            {recordKind === "request" ? (
+              <RequestFields
+                values={requestForm}
+                items={items.data.items}
+                pendingRequests={requests.data?.item_requests ?? []}
+                onChange={(patch) => {
+                  touch()
+                  setRequestForm((current) => ({ ...current, ...patch }))
+                }}
+              />
+            ) : null}
+            {recordKind !== "request" ? (
+              <BarcodeField
+                id="movement-barcode"
+                label="バーコード（空欄可）"
+                value={barcode}
+                onChange={setBarcode}
+                onScan={(code) => void applyScan(code)}
+              />
+            ) : null}
             {recordKind === "inbound" || recordKind === "trouble" ? (
               <label>
                 仕入先（任意）
@@ -412,7 +586,7 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
                 </label>
               </>
             ) : null}
-            {recordKind === "trouble" ? (
+            {recordKind === "request" ? null : recordKind === "trouble" ? (
               lines.map((line) => (
                 <fieldset className="movement-line" key={line.key}>
                   <legend>記録</legend>
@@ -491,8 +665,8 @@ function MovementForm({ user, routeKind }: { user: CurrentUser["user"]; routeKin
               />
             )}
             <div className="flex flex-nowrap justify-center gap-3">
-              <button className={recordButtonClass} type="submit" disabled={submitting || departmentLocked}>
-                保存
+              <button className={recordButtonClass} type="submit" disabled={submitting || (recordKind !== "request" && departmentLocked)}>
+                {recordKind === "request" ? "依頼する" : "保存"}
               </button>
               <button className={recordButtonClass} type="button" disabled={submitting} onClick={clearForm}>
                 空にする
@@ -523,7 +697,7 @@ function StockFields({
   onChange,
 }: {
   line: Line
-  recordKind: Exclude<RecordKind, "trouble">
+  recordKind: Exclude<RecordKind, "trouble" | "request">
   items: Item[]
   locations: StorageLocation[]
   departments: NamedRecord[]

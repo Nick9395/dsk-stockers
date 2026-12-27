@@ -5,6 +5,7 @@ import { api, type Item } from "../../lib/api"
 import { useHeaderSearch, usePageHeader } from "../shell/pageHeader"
 import { shortButtonClass } from "../users/actionButtons"
 import { itemCardMeta, itemMatchStamps, unitPriceText } from "./itemSearch"
+import { displayBarcode } from "../barcode/display"
 import { kindLabel } from "./labels"
 import { MasterActions } from "./MasterActions"
 import { MasterFrame } from "./MasterFrame"
@@ -133,7 +134,7 @@ function detailRows(item: Item) {
     { label: "発注点", value: item.reorder_point ?? "" },
     { label: "カテゴリー", value: item.category ?? "" },
     { label: "管理番号", value: item.management_number ?? "" },
-    { label: "バーコード", value: item.barcode ?? "" },
+    { label: "バーコード", value: displayBarcode(item.barcode) },
     { label: "備考", value: item.note ?? "" },
   ]
 }

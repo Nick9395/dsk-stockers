@@ -764,7 +764,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
     west = create_name("/api/storage_locations", "storage_location", "西倉庫")
     gloves = create_item("ゴム手袋L", "標準", 100)
     spare = create_item("単3電池", "標準", 50)
-    Item.find(gloves).update!(reorder_point: 5, unit: "箱")
+    Item.find(gloves).update!(reorder_point: 5, unit: "箱", barcode: "TEBUKURO-L")
     post "/api/movements", params: inbound_params(gloves, south, "3"), as: :json
     assert_response :created
     post "/api/movements", params: inbound_params(gloves, north, "5"), as: :json
@@ -782,7 +782,8 @@ class MovementsTest < ActionDispatch::IntegrationTest
         "storage_location_name" => "南倉庫",
         "unit" => "箱",
         "quantity" => "3",
-        "reorder_point" => "5"
+        "reorder_point" => "5",
+        "barcode" => "TEBUKURO-L"
       },
       {
         "item_id" => gloves,
@@ -791,7 +792,8 @@ class MovementsTest < ActionDispatch::IntegrationTest
         "storage_location_name" => "西倉庫",
         "unit" => "箱",
         "quantity" => "0",
-        "reorder_point" => "5"
+        "reorder_point" => "5",
+        "barcode" => "TEBUKURO-L"
       }
     ], response.parsed_body["shortages"]
   end
@@ -816,16 +818,56 @@ class MovementsTest < ActionDispatch::IntegrationTest
 
     get "/api/stocks"
     assert_response :success
+    today = Date.current.iso8601
     assert_equal [
-      stock_row(gloves, north, "ゴム手袋L", "北倉庫", "箱", "5", "5"),
-      stock_row(gloves, south, "ゴム手袋L", "南倉庫", "箱", "2", "5"),
-      stock_row(spare, north, "単3電池", "北倉庫", "個", "0", nil),
-      stock_row(spare, south, "単3電池", "南倉庫", "個", "0", nil)
+      stock_row(gloves, north, "ゴム手袋L", "北倉庫", "箱", "5", "5", today),
+      stock_row(gloves, south, "ゴム手袋L", "南倉庫", "箱", "2", "5", today),
+      stock_row(spare, north, "単3電池", "北倉庫", "個", "0", nil, nil),
+      stock_row(spare, south, "単3電池", "南倉庫", "個", "0", nil, nil)
     ], response.parsed_body["stocks"]
 
     sign_in_owner(email: "stock-other@example.com", company_code: "stock0002")
     get "/api/stocks"
     assert_equal [], response.parsed_body["stocks"]
+  end
+
+  test "在庫一覧は残っている記録の最終更新日を返す" do
+    sign_in_owner
+    department = create_name("/api/departments", "department", "特養")
+    south = create_name("/api/storage_locations", "storage_location", "南倉庫")
+    north = create_name("/api/storage_locations", "storage_location", "北倉庫")
+    gloves = create_item("ゴム手袋L", "標準", 100)
+    older = Date.current - 2
+    newer = Date.current - 1
+    post "/api/movements", params: inbound_params(gloves, south, "3").merge(occurred_on: older.iso8601), as: :json
+    assert_response :created
+    post "/api/movements", params: outbound_params(gloves, south, department, "1").merge(occurred_on: newer.iso8601), as: :json
+    assert_response :created
+    outbound_id = response.parsed_body.dig("movements", 0, "id")
+    post "/api/movements", params: trouble_params(gloves, "shortage", "1").merge(occurred_on: Date.current.iso8601), as: :json
+    assert_response :created
+    trouble_id = response.parsed_body.dig("movements", 0, "id")
+
+    get "/api/stocks"
+    assert_response :success
+    south_row = response.parsed_body["stocks"].find { |row| row["storage_location_id"] == south }
+    north_row = response.parsed_body["stocks"].find { |row| row["storage_location_id"] == north }
+    assert_equal Date.current.iso8601, south_row["last_occurred_on"]
+    assert_equal Date.current.iso8601, north_row["last_occurred_on"]
+
+    delete "/api/movements/#{trouble_id}"
+    assert_response :no_content
+    get "/api/stocks"
+    south_row = response.parsed_body["stocks"].find { |row| row["storage_location_id"] == south }
+    north_row = response.parsed_body["stocks"].find { |row| row["storage_location_id"] == north }
+    assert_equal newer.iso8601, south_row["last_occurred_on"]
+    assert_nil north_row["last_occurred_on"]
+
+    delete "/api/movements/#{outbound_id}"
+    assert_response :no_content
+    get "/api/stocks"
+    south_row = response.parsed_body["stocks"].find { |row| row["storage_location_id"] == south }
+    assert_equal older.iso8601, south_row["last_occurred_on"]
   end
 
   test "棚卸しは日付時点の残りと実数の差を記録する" do
@@ -1104,7 +1146,7 @@ class MovementsTest < ActionDispatch::IntegrationTest
     }
   end
 
-  def stock_row(item, location, item_name, location_name, unit, quantity, reorder_point)
+  def stock_row(item, location, item_name, location_name, unit, quantity, reorder_point, last_occurred_on)
     {
       "item_id" => item,
       "storage_location_id" => location,
@@ -1112,7 +1154,8 @@ class MovementsTest < ActionDispatch::IntegrationTest
       "storage_location_name" => location_name,
       "unit" => unit,
       "quantity" => quantity,
-      "reorder_point" => reorder_point
+      "reorder_point" => reorder_point,
+      "last_occurred_on" => last_occurred_on
     }
   end
 

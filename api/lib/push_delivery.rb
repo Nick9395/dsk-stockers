@@ -16,7 +16,7 @@ module PushDelivery
   end
 
   def send_one(subscription, body, public_key, private_key)
-    Webpush.payload_send(
+    WebPush.payload_send(
       message: { title: "通知", body: body, url: "/home" }.to_json,
       endpoint: subscription.endpoint,
       p256dh: subscription.p256dh,
@@ -27,7 +27,7 @@ module PushDelivery
         private_key: private_key
       }
     )
-  rescue Webpush::ExpiredSubscription, Webpush::InvalidSubscription
+  rescue WebPush::ExpiredSubscription, WebPush::InvalidSubscription
     subscription.destroy
   rescue StandardError => error
     Rails.logger.warn("発注点の通知を送れませんでした: #{error.class}")

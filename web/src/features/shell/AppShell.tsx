@@ -3,6 +3,7 @@ import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-route
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, api, type CurrentUser } from "../../lib/api"
 import { clearDrafts } from "../masters/draft"
+import { ScannerProvider } from "../barcode/ScannerProvider"
 import { useFlash } from "./flash"
 import { HintTip } from "./HintTip"
 import { PageHeaderProvider, useHeaderSearch, usePageHeaderState } from "./pageHeader"
@@ -115,6 +116,7 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
   }
 
   return (
+    <ScannerProvider>
     <div className="app-shell">
       <header className={header.searchLabel ? "app-top app-top--with-search" : "app-top"}>
         <div className={`app-top__account relative max-w-[40%] ${open ? "z-30" : "z-10"}`} ref={menuRef}>
@@ -174,5 +176,6 @@ function Shell({ user }: { user: CurrentUser["user"] }) {
       </div>
       <WorkNav links={links} placement="bottom" />
     </div>
+    </ScannerProvider>
   )
 }

@@ -5,8 +5,10 @@ import type { ReactNode } from "react"
 import { Link, MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { CurrentUser, MovementContext } from "../../lib/api"
-import { formatDisplayDate } from "../../lib/tokyoDate"
+import { formatDisplayDate, todayInTokyo } from "../../lib/tokyoDate"
+import { writeMovementDraft } from "../masters/draft"
 import { FlashProvider } from "../shell/flash"
+import { MessageBoxProvider } from "../shell/messageBox"
 import { HintTip } from "../shell/HintTip"
 import { PageHeaderProvider, usePageHeaderState } from "../shell/pageHeader"
 import { MovementPage } from "./MovementPage"
@@ -43,7 +45,7 @@ vi.mock("../../lib/api", () => {
 let role: CurrentUser["user"]["role"] = "admin"
 let recent: MovementContext["recent"] = []
 
-function renderPage() {
+function renderPage(kind: "inbound" | "outbound" = "inbound") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -51,20 +53,24 @@ function renderPage() {
     return (
       <QueryClientProvider client={client}>
         <FlashProvider>
+          <MessageBoxProvider>
           <PageHeaderProvider>
-            <MemoryRouter initialEntries={["/inbound"]}>
+            <MemoryRouter initialEntries={[kind === "inbound" ? "/inbound" : "/outbound"]}>
               <TestHeader />
               <Routes>
                 <Route path="/inbound" element={children} />
+                <Route path="/outbound" element={children} />
                 <Route path="/home" element={<p>ダッシュボード</p>} />
+                <Route path="/items/new" element={<p>物品登録</p>} />
               </Routes>
             </MemoryRouter>
           </PageHeaderProvider>
+          </MessageBoxProvider>
         </FlashProvider>
       </QueryClientProvider>
     )
   }
-  return render(<MovementPage kind="inbound" />, { wrapper: Wrapper })
+  return render(<MovementPage kind={kind} />, { wrapper: Wrapper })
 }
 
 describe("入庫の複数行", () => {
@@ -81,7 +87,7 @@ describe("入庫の複数行", () => {
             display_name: null,
             role,
             company_code: "company01",
-            department_ids: [],
+            department_ids: role === "recorder" ? [1] : [],
           },
         }
       }
@@ -99,6 +105,34 @@ describe("入庫の複数行", () => {
               reorder_point: null,
               category: null,
               management_number: null,
+              barcode: "TEBUKURO",
+              note: null,
+            },
+            {
+              id: 4,
+              name: "マスク",
+              kind: "consumable",
+              unit: "箱",
+              tax_rate_name_id: 1,
+              tax_rate_name: "標準",
+              unit_price: 80,
+              reorder_point: null,
+              category: null,
+              management_number: null,
+              barcode: "MASK01",
+              note: null,
+            },
+            {
+              id: 5,
+              name: "電池",
+              kind: "consumable",
+              unit: "個",
+              tax_rate_name_id: 1,
+              tax_rate_name: "標準",
+              unit_price: 50,
+              reorder_point: null,
+              category: null,
+              management_number: null,
               barcode: null,
               note: null,
             },
@@ -109,6 +143,7 @@ describe("入庫の複数行", () => {
       if (path === "/departments") return { departments: [{ id: 1, name: "南病棟" }] }
       if (path === "/purposes") return { purposes: [] }
       if (path === "/staff_members") return { staff_members: [] }
+      if (path === "/item_requests") return { item_requests: [] }
       if (path.startsWith("/movements/context")) {
         return { recent, current_quantity: "0", balance_on: "0", return_quote: null }
       }
@@ -118,6 +153,7 @@ describe("入庫の複数行", () => {
         return { included_unit_price: price === "200" ? 220 : 132, rate: 10, tax_rate_name: "標準" }
       }
       if (path === "/movements" && options?.method === "POST") return { movements: [], warnings: [] }
+      if (path === "/item_requests" && options?.method === "POST") return { item_request: { id: 21 } }
       throw new Error(path)
     })
   })
@@ -231,12 +267,14 @@ describe("入庫の複数行", () => {
     render(
       <QueryClientProvider client={client}>
         <FlashProvider>
+          <MessageBoxProvider>
           <MemoryRouter initialEntries={["/outbound"]}>
             <Routes>
               <Route path="/outbound" element={<MovementPage kind="outbound" />} />
               <Route path="/home" element={<p>ダッシュボード</p>} />
             </Routes>
           </MemoryRouter>
+          </MessageBoxProvider>
         </FlashProvider>
       </QueryClientProvider>,
     )
@@ -244,6 +282,7 @@ describe("入庫の複数行", () => {
     const kind = await screen.findByRole("combobox", { name: "種類" })
     expect(within(kind).queryByRole("option", { name: "棚卸し" })).toBeNull()
     expect(within(kind).getByRole("option", { name: "出庫" })).toBeTruthy()
+    expect(within(kind).getByRole("option", { name: "依頼" })).toBeTruthy()
   })
 
   it("出庫は単価欄を出さず、単価は送らない", async () => {
@@ -280,7 +319,7 @@ describe("入庫の複数行", () => {
     const flash = screen.getByRole("button", { name: "入力を空にしました" })
     expect(flash.className).toContain("flash-bar--delete")
     expect((screen.getByRole("combobox", { name: "品名" }) as HTMLSelectElement).value).toBe("")
-    expect((screen.getByRole("combobox", { name: "保管場所" }) as HTMLSelectElement).value).toBe("")
+    expect((screen.getByRole("combobox", { name: "保管場所" }) as HTMLSelectElement).value).toBe("3")
     expect((screen.getByRole("textbox", { name: "数量" }) as HTMLInputElement).value).toBe("")
     expect(JSON.parse(localStorage.getItem("dsk-stockers.drafts") ?? "{}")).toEqual({})
   })
@@ -313,7 +352,7 @@ describe("入庫の複数行", () => {
           kind: "trouble",
           trouble_reason: "defect",
           note: "箱が潰れていた",
-          lines: [expect.objectContaining({ item_id: "2", storage_location_id: "", quantity: "2" })],
+          lines: [expect.objectContaining({ item_id: "2", storage_location_id: "3", quantity: "2" })],
         }),
       }),
     )
@@ -327,6 +366,7 @@ describe("入庫の複数行", () => {
     render(
       <QueryClientProvider client={client}>
         <FlashProvider>
+          <MessageBoxProvider>
           <MemoryRouter initialEntries={["/inbound"]}>
             <Link to="/inbound">入庫へ</Link>
             <Link to="/outbound">出庫へ</Link>
@@ -335,6 +375,7 @@ describe("入庫の複数行", () => {
               <Route path="/outbound" element={<MovementPage kind="outbound" />} />
             </Routes>
           </MemoryRouter>
+          </MessageBoxProvider>
         </FlashProvider>
       </QueryClientProvider>,
     )
@@ -346,5 +387,121 @@ describe("入庫の複数行", () => {
     expect((await screen.findByRole("combobox", { name: "種類" }) as HTMLSelectElement).value).toBe("outbound")
     await user.click(screen.getByRole("link", { name: "入庫へ" }))
     expect((await screen.findByRole("combobox", { name: "種類" }) as HTMLSelectElement).value).toBe("inbound")
+  })
+
+  it("発注点の通知の下書きを、入庫の入力済み状態で開く", async () => {
+    writeMovementDraft(
+      {
+        email: "owner@example.com",
+        login_id: null,
+        display_name: null,
+        role: "admin",
+        company_code: "company01",
+        department_ids: [],
+      },
+      "inbound",
+      {
+        path: "/inbound",
+        updatedAt: Date.now(),
+        recordKind: "inbound",
+        occurredOn: todayInTokyo(),
+        staffMemberId: "",
+        supplierName: "",
+        troubleReason: "",
+        note: "",
+        barcode: "TEBUKURO",
+        lines: [
+          {
+            itemId: "2",
+            storageLocationId: "3",
+            quantity: "",
+            unitPrice: "",
+            departmentId: "",
+            purposeId: "",
+          },
+        ],
+      },
+    )
+    renderPage()
+    expect((await screen.findByRole("combobox", { name: "種類" }) as HTMLSelectElement).value).toBe("inbound")
+    expect(screen.getByRole("button", { name: formatDisplayDate(todayInTokyo()) })).toBeTruthy()
+    expect((screen.getByRole("textbox", { name: "バーコード（空欄可）" }) as HTMLInputElement).value).toBe("TEBUKURO")
+    expect((screen.getByRole("combobox", { name: "品名" }) as HTMLSelectElement).value).toBe("2")
+    expect((screen.getByRole("combobox", { name: "保管場所" }) as HTMLSelectElement).value).toBe("3")
+    expect((screen.getByRole("textbox", { name: "数量" }) as HTMLInputElement).value).toBe("")
+    expect((screen.getByRole("textbox", { name: "税抜単価（任意）" }) as HTMLInputElement).value).toBe("")
+    expect((screen.getByRole("combobox", { name: "職員（任意）" }) as HTMLSelectElement).value).toBe("")
+    expect((screen.getByRole("textbox", { name: "仕入先（任意）" }) as HTMLInputElement).value).toBe("")
+  })
+
+  it("登録済みバーコードを読むと品名を入れ、同じ物品なら数量を足す", async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const barcode = await screen.findByRole("textbox", { name: "バーコード（空欄可）" })
+    await user.type(barcode, "TEBUKURO")
+    await user.keyboard("{Enter}")
+    expect((screen.getByRole("combobox", { name: "品名" }) as HTMLSelectElement).value).toBe("2")
+    expect((screen.getByRole("textbox", { name: "数量" }) as HTMLInputElement).value).toBe("1")
+
+    await user.clear(barcode)
+    await user.type(barcode, "TEBUKURO")
+    await user.keyboard("{Enter}")
+    expect((screen.getByRole("textbox", { name: "数量" }) as HTMLInputElement).value).toBe("2")
+  })
+
+  it("別の物品のバーコードでは確認してから切り替える", async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole("combobox", { name: "品名" })
+    await user.selectOptions(screen.getByRole("combobox", { name: "品名" }), "2")
+    const barcode = screen.getByRole("textbox", { name: "バーコード（空欄可）" })
+    await user.type(barcode, "MASK01")
+    await user.keyboard("{Enter}")
+    expect(await screen.findByText("読み取ったバーコードは別の物品です。切り替えてよろしいですか？")).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "はい" }))
+    expect((screen.getByRole("combobox", { name: "品名" }) as HTMLSelectElement).value).toBe("4")
+    expect((screen.getByRole("textbox", { name: "数量" }) as HTMLInputElement).value).toBe("1")
+  })
+
+  it("未登録バーコードは担当者なら物品登録へ進む", async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const barcode = await screen.findByRole("textbox", { name: "バーコード（空欄可）" })
+    await user.type(barcode, "NEWCODE")
+    await user.keyboard("{Enter}")
+    expect(await screen.findByText("物品登録")).toBeTruthy()
+  })
+
+  it("未登録バーコードは記録者なら依頼へ切り替わる", async () => {
+    const user = userEvent.setup()
+    role = "recorder"
+    renderPage("outbound")
+    const barcode = await screen.findByRole("textbox", { name: "バーコード（空欄可）" })
+    await user.type(barcode, "NEWCODE")
+    await user.keyboard("{Enter}")
+    expect((await screen.findByRole("combobox", { name: "種類" }) as HTMLSelectElement).value).toBe("request")
+    expect((screen.getByRole("combobox", { name: "要件" }) as HTMLSelectElement).value).toBe("unregistered_item")
+    expect((screen.getByRole("textbox", { name: "バーコード（空欄可）" }) as HTMLInputElement).value).toBe("NEWCODE")
+  })
+
+  it("記録者は依頼を出せる", async () => {
+    const user = userEvent.setup()
+    role = "recorder"
+    renderPage("outbound")
+    await user.selectOptions(await screen.findByRole("combobox", { name: "種類" }), "request")
+    await user.selectOptions(screen.getByRole("combobox", { name: "要件" }), "other")
+    await user.type(screen.getByRole("textbox", { name: "内容（任意）" }), "箱が足りない")
+    await user.click(screen.getByRole("button", { name: "依頼する" }))
+    expect(api).toHaveBeenCalledWith(
+      "/item_requests",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.objectContaining({
+          kind: "other",
+          body: "箱が足りない",
+        }),
+      }),
+    )
+    expect(await screen.findByText("依頼しました")).toBeTruthy()
   })
 })
